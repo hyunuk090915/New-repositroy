@@ -1,0 +1,58 @@
+/* 작업일지 — 인터넷이 안 될 때도 앱이 열리게 한다.
+
+   하는 일은 하나다. 앱 화면(index.html)과 아이콘을 기기에 담아 두었다가,
+   인터넷이 안 될 때 그것을 대신 내준다.
+
+   - 인터넷이 되면 언제나 새 것을 받아 온다(받은 것으로 담아 둔 것도 바꾼다).
+     그래서 사이트를 고쳐 올리면 다음에 열 때 바로 새 버전이 뜬다.
+   - 4초 안에 답이 없으면 담아 둔 것을 연다.
+   - 서버로 보내는 것(기록 올리기, 로그인, AI, 공고)은 건드리지 않는다. 담아 두지도 않는다.
+   - 다른 주소(구글 로그인, 글꼴)도 건드리지 않는다. */
+var CACHE = 'worklog-shell-v1';
+var SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+
+self.addEventListener('install', function (e) {
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); }));
+  }).then(function () { return self.skipWaiting(); }));
+});
+self.addEventListener('activate', function (e) {
+  e.waitUntil(caches.keys().then(function (ks) {
+    return Promise.all(ks.filter(function (k) { return k !== CACHE && k.indexOf('worklog-shell-') === 0; })
+      .map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+self.addEventListener('fetch', function (e) {
+  var r = e.request;
+  if (r.method !== 'GET') return;
+  var u = new URL(r.url);
+  if (u.origin !== self.location.origin) return;
+  var base = self.registration.scope;                       /* 예: https://…/New-repositroy/ */
+  var path = u.origin + u.pathname;
+  var isPage = path === base || path === base + 'index.html';
+  var isShell = isPage || path === base + 'manifest.webmanifest' || /^icon-\d+\.png$/.test(path.slice(base.length));
+  if (!isShell) return;
+  var key = isPage ? base : path;                           /* 물음표 뒤(?…)는 떼고 담는다 */
+  e.respondWith(new Promise(function (done) {
+    var settled = false;
+    var fromCache = function () {
+      return caches.open(CACHE).then(function (c) { return c.match(key); });
+    };
+    var timer = setTimeout(function () {
+      fromCache().then(function (hit) { if (hit && !settled) { settled = true; done(hit); } });
+    }, 4000);
+    fetch(r).then(function (res) {
+      clearTimeout(timer);
+      if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(key, copy); }); }
+      if (!settled) { settled = true; done(res); }
+    }).catch(function () {
+      clearTimeout(timer);
+      fromCache().then(function (hit) {
+        if (settled) return;
+        settled = true;
+        done(hit || new Response('인터넷에 연결되어 있지 않고, 담아 둔 화면도 없습니다. 연결된 뒤에 다시 열어 주세요.',
+          { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      });
+    });
+  }));
+});
