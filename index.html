@@ -3,6 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<!-- 왜 이걸 넣었나
+
+     connect-src 가 핵심이다. 혹시 글자 섞기(XSS)가 한 곳이라도 뚫리면,
+     그 자리에서 학생 기록 전부를 남의 서버로 보낼 수 있다. 보낼 수 있는
+     주소를 여기 적힌 곳으로 못 박아 두면, 뚫려도 가져갈 길이 없다.
+     Apps Script 주소를 바꾸면 여기도 같이 고쳐야 한다.
+
+     script-src 에 'unsafe-inline' 이 있는 이유.
+     이 앱은 HTML 파일 하나라 스크립트가 전부 파일 안에 들어 있다. 해시로
+     못 박는 방법도 있지만, 그러면 한 글자만 고쳐도 해시가 달라져서 앱이
+     통째로 안 뜬다. 손으로 고쳐 깃헙에 올리는 방식이라 그게 더 위험하다고
+     봤다. 대신 인라인 핸들러(onclick="…")를 한 개도 쓰지 않고 전부 JS 로
+     붙여 두었고, 모든 출력에 esc() 를 건다. 그게 1차 방어고 CSP 는 2차다.
+
+     cdn.jsdelivr.net 을 허용한 이유.
+     글꼴(Pretendard)을 CSS 의 @import 로 거기서 받아온다. 막으면 글꼴만
+     시스템 기본으로 바뀌고 앱은 돌아가지만, 디자인이 통째로 달라진다.
+     글꼴 파일은 스크립트를 실행하지 못하므로 위험이 낮다고 보고 열어 뒀다.
+     나중에 글꼴을 파일 안에 넣으면 이 줄을 빼도 된다.
+
+     frame-ancestors 는 여기에 적어도 효과가 없다(meta 에서는 무시된다).
+     그래서 클릭재킹은 아래 스크립트에서 막는다. -->
 <meta name="theme-color" content="#ffffff" id="themeColor">
 <meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
@@ -13,6 +37,28 @@
 <link rel="icon" type="image/png" sizes="192x192" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAADpElEQVR42u3cLXLbYBSGUekbE3sZpUExCQ7phoptEONuqKS4xEalXUYMU+ROptM0kX+l+56DC1LpPrqfnIn7bmTun55fOsrarRf9mH6e3rCTHEVv6EmOoTf4JIfQG3ySQ+gNPskh9Aaf5BCa4WdKzj1jvcEneRs0w0/yNmiGn+QImuEnOYJm+EmOoBl+kiNohp/kCJrhJzmCZvhJjqAZfpIjaC4TyZqnP8lboBl+kiNwBMIRyNOf1C1gA2ADePqTugVsAGwAT39St4ANgA3g6U/qFrABsAEgOgDHH1KPQTYANgAIAAQAWXovwNgAEGpW8T+1Xc3d2QtZbvYCMPi5Dte4SgjN8JN8vZubQfJ1b24Cyde/ufgk3wcfgxJtsgF4+rsfNgAIAAQAAgABgABAACAAEAAIAAQAAgABgAAQAASbVf8P/uvbC/wtAREb4K2v7qj23TbYAIOHfLnZ/9kE33/8jB2Ax4c7GyBt+F//u+ThP8SffA1a6vAffPn2yTnABiBd6hYQADYACIBoqZ8GlQtg6C+5vn7+ZfptgMwItqt5/Ofgjw930deg7C/Ctqv5fz8SfR1JegQ2QOEIznFMwgaIeSfABgABgABAACAAEAAIAAQAAgABgABAACAAEAAIAAQAAoDRmrkEvhxXAAY//hr4XiAQgKe/6yEAEAAIoDDfBud62ADEi/4Y9PDU83sAAVj/OAKBAEAAIAAQAAgABAACAAGAAEAAIAAQAAgABAACAAGAAEAAME7+Jri7/R/F+5tkAUQO/t8/hxAcgUAASU//sf9MAgABgABKGeMLp5dgAcBV+XLczu8BBBDOADoCgQBAACAAEAAIAAQAAgABgABAACAAEAAIAAQAAgABgAAuabnZu3vuhw0AsQHYAu5D/AYQgesffwQSgese/w4gAtf7GLOKN2W7mptQg58XgG3A4CPQbr3oXQYS7daL3u8ByN4ALgECAAFAaABehEl8AbYBsAFcAgTgGETg8ccGwAZ4qwyo/vS3AbAB3isEqj79bQBsgI+WAtWe/jYANsDQYqDK0//dDSACKg+/IxCOQKcWBFN9+n94A4iAisM/6AgkAqoN/+B3ABFQafiPegkWAVWG/6gARECV4T86ABFQYfhPCkAETH34Tw5ABEx5+Luu6846vPdPzy9uC1MY/LNtANuAqQ7/2TeAbcBUBv/iAQiBKZwqrnZkEQJjPE5f/cwuBMb0HnnTl1YxcIuhH00AojDst/YbbQ5K4QkZVbgAAAAASUVORK5CYII=">
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%EC%9E%91%EC%97%85%EC%9D%BC%EC%A7%80%20%E2%80%94%20%EA%B8%B0%EB%A1%9D%EC%9D%B4%20%EC%9E%90%EC%86%8C%EC%84%9C%EA%B0%80%20%EB%90%9C%EB%8B%A4%22%2C%22short_name%22%3A%22%EC%9E%91%EC%97%85%EC%9D%BC%EC%A7%80%22%2C%22description%22%3A%22%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B3%BC%20%EC%8B%A4%EC%8A%B5%EC%9C%BC%EB%A1%9C%20%EC%B7%A8%EC%97%85%ED%95%98%EB%8A%94%20%ED%95%99%EC%83%9D%EC%9D%84%20%EC%9C%84%ED%95%9C%20%EC%B7%A8%EC%97%85%20%EC%A4%80%EB%B9%84%20%EA%B8%B0%EB%A1%9D%EC%9E%A5%22%2C%22start_url%22%3A%22.%22%2C%22scope%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%2C%22background_color%22%3A%22%23F2F4F6%22%2C%22theme_color%22%3A%22%23ffffff%22%2C%22lang%22%3A%22ko%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage/png%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAADpElEQVR42u3cLXLbYBSGUekbE3sZpUExCQ7phoptEONuqKS4xEalXUYMU%2BROptM0kX%2Bl%2B56DC1LpPrqfnIn7bmTun55fOsrarRf9mH6e3rCTHEVv6EmOoTf4JIfQG3ySQ%2BgNPskh9Aaf5BCa4WdKzj1jvcEneRs0w0/yNmiGn%2BQImuEnOYJm%2BEmOoBl%2BkiNohp/kCJrhJzmCZvhJjqAZfpIjaC4TyZqnP8lboBl%2BkiNwBMIRyNOf1C1gA2ADePqTugVsAGwAT39St4ANgA3g6U/qFrABsAEgOgDHH1KPQTYANgAIAAQAWXovwNgAEGpW8T%2B1Xc3d2QtZbvYCMPi5Dte4SgjN8JN8vZubQfJ1b24Cyde/ufgk3wcfgxJtsgF4%2BrsfNgAIAAQAAgABgABAACAAEAAIAAQAAgABgAAQAASbVf8P/uvbC/wtAREb4K2v7qj23TbYAIOHfLnZ/9kE33/8jB2Ax4c7GyBt%2BF//u%2BThP8SffA1a6vAffPn2yTnABiBd6hYQADYACIBoqZ8GlQtg6C%2B5vn7%2BZfptgMwItqt5/Ofgjw930deg7C/Ctqv5fz8SfR1JegQ2QOEIznFMwgaIeSfABgABgABAACAAEAAIAAQAAgABgABAACAAEAAIAAQAAoDRmrkEvhxXAAY//hr4XiAQgKe/6yEAEAAIoDDfBud62ADEi/4Y9PDU83sAAVj/OAKBAEAAIAAQAAgABAACAAGAAEAAIAAQAAgABAACAAGAAEAAME7%2BJri7/R/F%2B5tkAUQO/t8/hxAcgUAASU//sf9MAgABgABKGeMLp5dgAcBV%2BXLczu8BBBDOADoCgQBAACAAEAAIAAQAAgABgABAACAAEAAIAAQAAgABgAAuabnZu3vuhw0AsQHYAu5D/AYQgesffwQSgese/w4gAtf7GLOKN2W7mptQg58XgG3A4CPQbr3oXQYS7daL3u8ByN4ALgECAAFAaABehEl8AbYBsAFcAgTgGETg8ccGwAZ4qwyo/vS3AbAB3isEqj79bQBsgI%2BWAtWe/jYANsDQYqDK0//dDSACKg%2B/IxCOQKcWBFN9%2Bn94A4iAisM/6AgkAqoN/%2BB3ABFQafiPegkWAVWG/6gARECV4T86ABFQYfhPCkAETH34Tw5ABEx5%2BLuu6846vPdPzy9uC1MY/LNtANuAqQ7/2TeAbcBUBv/iAQiBKZwqrnZkEQJjPE5f/cwuBMb0HnnTl1YxcIuhH00AojDst/YbbQ5K4QkZVbgAAAAASUVORK5CYII%3D%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image/png%22%2C%22purpose%22%3A%22any%22%7D%2C%7B%22src%22%3A%22data%3Aimage/png%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAALmElEQVR42u3dsVIbVxTHYemOGniMtFSooabJC6WGAtV5ITfUNFDR5jFQSYqMxxpijCyttPfc//fVnhiupD2/PYvDckGXrh/e3p0CMIKX%2B8ulU%2BiPF8WABxAIAgDDHkAUCAAMfABBIAAw8AEEgQAw9AEQAwLA0AdADAgAQx8AMSAADH4AhIAAMPQBEAMCwOAHQAgIAIMfACEgAAx%2BAISAADD4ARACAsDgB0AI/K5m%2BANA3uxYevEAIG8bMNw3ZfADIAS%2BNtQjAMMfADMmaANg8ANgGxC2ATD8ATB7wgLA8AfADDrM0qEDwHEqPhIotwEw/AEwm8ICwPAHwIyaxtKhAsC0KjwS6H4DYPgDYBsQFgCGPwAiICwADH8AREBYABj%2BAIiAsAAw/AEQAWEBYPgDIALCAsDwB0AEhAWA4Q%2BACAgLAMMfABEQFgCGPwAiICwADH8ARMB8s7ClfcMAIAJmCADDHwDmn41t9G8QAETAjAFg%2BANAP7OyjfYNAYAI6GgDAAD04%2BQB4O4fAPqbna36NwAAIqCjADD8AaDfWepnAAAg0EkCwN0/APQ9U1uVLxQARECnAWD4A0CNCPAzAAAQaLIAcPcPAHW2AK23LwgAOP3M9QgAAAIdHQDu/gGg3hbABgAAbADc/QNAwhagzfUXAwDzRYBHAAAQ6KAAcPcPALW3ADYAAGAD4O4fABK2ADYAAGAD4O4fABK2ADYAAGAD4O4fABK2ADYAAGAD4O4fABK2ADYAAGADAAAIgIX1PwBUs8/stgEAABsAd/8AkLAFsAEAABsAACA6AKz/AaC2X81yGwAAsAEAAGIDwPofAMbw2Uy3AQAAGwAAIDIArP8BYCw/m%2B02AABgAwAACAAAYPwA8PwfAMb0ccbbAABA%2BgYAABAAAMDoAeD5PwCMbXfW2wAAQPIGAAAQAACAAAAAhgsAPwAIABm%2Bz3wbAABI3QAAAAIAABAAAIAAAAAEAAAgAACAApb%2BHwAc6/nuwiHADNabrUPgYCtHgIEPY3wWBQECAIMfgj%2BjQgABgMEPQgAEAAY/CAH4j38FgOEPPs8IAHCxAJ9rEngEgAsEhH3GPRLABgDDH3zeEQC4GAA%2B9wgAAEAA4C4A8PlHAODDD7gOIADwoQdcDxAAAIAAQO0DrgsIAABAAKDyAdcHBAAAIABQ94DrBAIAABAAAIAAAAAEAD94rge4XiAAAEAAAAACAAAQAACAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAEAAAgAAAAAQAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAACAAAQAAAAAIAABAAAIAAAAAEAABkWjkCTmW92X75Z57vLhwUgAAgZfB//LNCAEAAEDD4hQCAACB48AsBgHn4IUC6Gf7n%2BO8CIADofEiLAIDT8QiArofzerP93%2BOAx6dXLwBdur25cggIAAz/Kf%2B%2Bv//8x8HTvd04FQP0ziMAgBPHAAgA3P0f6K9vfzh8RAAIAAARAAKAoe/%2BbQEQASAAAEQACABS7v5tAQAEAAAgAABq8BgAAQAACAAAQAAAAAIAABAAAIAAAKjCbwhEAFDO891FF1%2BHXwsMIAAAAAHA6FsAd/9UZv2PAAAw/EEAYAvg7h/DHwQAgOEPAgBbgH7%2BBQIY/oxk5Qg4dCivN9uzDf/di6nfqIahDwKAgSPgszt/F1mA43kEwEmGdK//XQBsAJh4WE%2BxDTD4AQQAQSFg8AMIAIJCwOAHEAAMGgIA9McPAQKAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAAAQAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAAAgAAEAAAgAAAAAQAACAAAAABAAAIAABAAAAAAgAAEAAAgAAAAAQAADCJlSOgmsenV4dAl25vrhwCAgAMfZLfp2KA3nkEgOEP3rcIAHARBe9fBAC4eIL3MQIAXDTB%2BxkBAC6W4H2NAAAABAAAIABgH9akeH%2BDAAAABAAAIAAAAAEAAAgAAEAAUIXfoIb3NwgAAEAAAAACgGFZk%2BJ9DQIAF0vwfgYBgIsmeB%2BDAMDFE7x/QQDgIgret7CflSOg2sXUb1TD0AcBgIssAAfwCAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAACAAAEAAAgAAAAAQAACAAAAABAAAIAABAAAAAAgAAEAAAgAAAAAQAACAAAAABAAAIAABAAAAAAgAAEAAAkGzlCKjm8enVIUzo9ubKIYAAAEM/%2BWzFAOTwCADDH2cNAgAMJGfuzEEAgEHk7AEBAAaQ1wAQAGDweC0AAQAACAAAQADAPqycvSaAAAAABAAAIAAAAAEAAAgAAEAAUIXfRuc1AQQAACAAAAABwLCsnL0WgADA4MFrAAgADCCcPSAAMIhw5oAAwEDCWQP7WTkCqg0mv53O0AcEAAYWAAfwCAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAAIAAAAAEAAAgAAEAAAAACAAAQAACAAAAABAAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAACAAAQAAAAAIAABAAAIAAAAAEAAAgAAAAAQAACAAAEAAAgAAAAAQAACAAAAABAAAIAABAANCD9WbrEADXCwQAAAgAAEAAAAACgEF4rge4TiAAAEAAoO4B1wfXBwEAAAgAVD7guoAAAAAEAGofcD1AAOBDD7gOIADw4Qd8/hEAAIAAwF0A4HOPAMDFAPB55yxWjoCPF4XnuwuHAQY/NgC4SAA%2B1wgAXCwAn2fK8wiALy8aHgmAwY8AQAgABj8CACEAGPxUtFwsFovrh7d3R8GhBAEY%2BNTycn%2B5tAHARQggkH8FAAACAAAQAACAAAAABAAAIAAAgFIB8HJ/uXQUADC%2B7zPfBgAAUjcAAIAAAAAEAAAwbAD4QUAAGNvurLcBAIDkDQAAIAAAgJQA8HMAADCmjzPeBgAA0jcAAIAAAABSAsDPAQDAWH42220AAMAGAACIDQCPAQBgDJ/NdBsAALABAACiA8BjAACo7Vez3AYAAGwAAID4APAYAABq%2BmqG2wAAgA2ALQAAjH73bwMAADYAAIAA2OExAADUsO/MtgEAABsAWwAAGP3u3wYAAGwAbAEAIOHu3wYAAGwAbAEAIOHu3wYAAGwAbAEAIOHu3wYAAGwAbAEAIOHu/%2BgNgAgAgHrD/%2BgAAABqOjoAbAEAoNbdvw0AANgA2AIAQMLd/6QbABEAADWG/6QBAADUMWkA2AIAQP93/yfZAIgAAOh/trYqXygAGP6dBwAA0LeTBYAtAAD0O0tb1S8cAAz/TgNABABAn7PTzwAAQKCzBIAtAAD0NTPbaN8QABj%2BHQWACACAfmZkG/0bBADDv4MAEAEAMP9MbGnfMACkD/9ZA0AEAGD4z6elHwAAJM6%2B5iAAIG/mNQcCAHmzrjkYAMibcc0BAUDebGsOCgDyZlpzYACQN8uagwOAvBnWHCAA5M2uUsP1%2BuHt3dsKAIM/YANgGwCAGRUeACIAALNpGqWHqUcCABj8IRsA2wAAzKDwABABAJg9hxlqeHokAIDBH7IBsA0AwIwJ3wDYBgBg8IcHgBAAwOD/XPMCAkDe7IgajrYBALhpDAwAIQBA%2BuCPDgAhAEDq4BcAQgDA4A8mAIQAgMEvABADAIa%2BAEAIABj8AkAMiAEAQ18AiAEADH0BIAYAMPQFgCAAwMAXAIIAAANfAIgCUQBg2AsABAJgwHNO/wIEO1YmYqsLOAAAAABJRU5ErkJggg%3D%3D%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image/png%22%2C%22purpose%22%3A%22any%20maskable%22%7D%5D%7D">
 <title>작업일지 — 기록이 자소서가 된다</title>
+<script>
+/* 클릭재킹 막기.
+   다른 사이트가 이 앱을 투명한 iframe 안에 넣고 그 위에 가짜 버튼을 덮으면,
+   학생은 그 사이트를 누르는 줄 알지만 실제로는 이 앱의 '모든 기록 지우기'를
+   누르게 할 수 있다. 보통은 frame-ancestors 머리글로 막는데, 깃헙 페이지는
+   머리글을 못 건드리고 meta 로 적은 frame-ancestors 는 무시된다.
+   그래서 '내가 맨 위 창이 아니면 내용을 비우고 빠져나간다'로 막는다. */
+(function(){
+  try{
+    if(window.top===window.self) return;
+    document.documentElement.innerHTML=
+      '<div style="font:16px/1.7 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;'+
+      'padding:40px 24px;text-align:center;color:#191F28">'+
+      '<p><b>이 페이지는 다른 사이트 안에서 열 수 없습니다.</b></p>'+
+      '<p style="color:#8B95A1;font-size:14px">작업일지를 직접 열어 주세요.</p></div>';
+    window.top.location=window.self.location;
+  }catch(e){
+    /* 바깥 창에 접근조차 못 하면(다른 출처) 내용만 비우고 멈춘다 */
+    try{ document.documentElement.innerHTML=''; }catch(e2){}
+  }
+})();
+</script>
 <script>
 /* 테마는 화면이 그려지기 전에 정해야 한다. 나중에 바꾸면 흰 화면이 한 번
    번쩍인 뒤 어두워져서 눈이 아프다. 그래서 이 script를 head 안에 둔다.
@@ -848,6 +894,83 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
 }
 @media (min-width:1240px){ .rvgrid{grid-template-columns:1fr 1fr 1fr} }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ============ 선생님 관리창 ============
+   학생 화면과 따로 뜨는 전체 화면이다. 시작 화면(.gate, 300)보다 위,
+   바텀시트(400)와 토스트(500)보다 아래에 둔다.
+   색은 전부 변수로만 쓴다 — 다크 모드가 변수로 동작하기 때문이다. */
+.tch{position:fixed;inset:0;z-index:310;background:var(--bg);display:flex;flex-direction:column}
+.tch[hidden]{display:none}
+.tc-bar{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:var(--card);
+  padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--g100)}
+.tc-bt{flex:1;min-width:0}
+.tc-bt b{display:block;font-size:17px;font-weight:700;letter-spacing:-.03em}
+.tc-bt span{display:block;font-size:12px;color:var(--g500);margin-top:1px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-body{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+.tc-list,.tc-det{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + env(safe-area-inset-bottom))}
+/* 폰에서는 목록과 학생 한 명 화면 중 하나만 보인다 */
+.tc-det{display:none}
+.tch.det .tc-list{display:none}
+.tch.det .tc-det{display:block}
+.tc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tc-stats.four{grid-template-columns:repeat(2,1fr)}
+.tc-stat{background:var(--g50);border-radius:var(--rs);padding:13px 8px;text-align:center}
+.tc-stat b{display:block;font-size:22px;font-weight:700;letter-spacing:-.03em;line-height:1.2}
+.tc-stat span{display:block;font-size:12px;color:var(--g500);margin-top:3px;line-height:1.35}
+.tc-stat.warn b{color:var(--orange-ink2)}
+.tc-cls{display:flex;align-items:center;gap:10px;padding:12px 0}
+.tc-cls+.tc-cls{border-top:1px solid var(--g100)}
+.tc-cls .nm{flex:1;min-width:0}
+.tc-cls .nm b{display:block;font-size:14.5px;font-weight:600;overflow-wrap:anywhere}
+.tc-cls .nm span{display:block;font-size:12.5px;color:var(--g500);margin-top:2px}
+/* 반 코드는 학생이 보고 옮겨 적는다. 글자 사이를 띄워 한 글자씩 읽히게 한다. */
+.tc-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:17px;font-weight:700;
+  letter-spacing:.14em;color:var(--blue);background:var(--blue-bg);border-radius:9px;padding:6px 6px 6px 10px;flex:0 0 auto}
+.tc-row{display:block;width:100%;text-align:left;padding:13px 12px;border-radius:var(--rs);color:var(--ink)}
+.tc-row:hover{background:var(--g50)}
+.tc-row.on{background:var(--blue-bg)}
+.tc-row+.tc-row{margin-top:2px}
+.tc-r1{display:flex;align-items:center;gap:8px}
+/* 이름이 길어도 아이디 칸이 한 글자 폭으로 찌그러지지 않게, 아이디는 한 줄로 두고 넘치면 줄인다 */
+.tc-r1 b{font-size:15.5px;font-weight:700;overflow-wrap:anywhere;min-width:0}
+.tc-r1 i{font-style:normal;font-size:12.5px;color:var(--g500);flex:1 1 48px;min-width:48px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-r2{font-size:12.5px;color:var(--g600);margin-top:4px;line-height:1.5}
+.tc-badge{flex:0 0 auto;font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:7px;white-space:nowrap}
+.tc-badge.o{background:var(--orange-bg);color:var(--orange-ink)}
+.tc-badge.g{background:var(--g100);color:var(--g600)}
+.tc-badge.b{background:var(--green-bg);color:var(--green-ink)}
+.tc-ent{padding:13px 0}
+.tc-ent+.tc-ent{border-top:1px solid var(--g100)}
+.tc-ent .hd{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.tc-ent .dt{font-size:12.5px;font-weight:600;color:var(--g500);margin-right:2px}
+.tc-ent .tx{font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.tc-mon{font-size:12.5px;font-weight:700;color:var(--g500);margin:16px 0 0;padding-bottom:6px;
+  border-bottom:1px solid var(--g100)}
+.tc-mon:first-child{margin-top:0}
+/* 최근 8주 막대. 높이는 가장 많이 쓴 주를 기준으로 맞춘다. */
+.tc-bars{display:flex;align-items:flex-end;gap:6px;height:74px;margin-top:6px}
+.tc-barc{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+.tc-barc u{display:block;width:100%;max-width:30px;border-radius:5px 5px 2px 2px;background:var(--blue);
+  min-height:2px;text-decoration:none}
+.tc-barc u.z{background:var(--g200)}
+.tc-barc em{font-style:normal;font-size:11px;font-weight:600;color:var(--g600);line-height:1}
+.tc-barx{display:flex;gap:6px;margin-top:5px}
+.tc-barx span{flex:1;text-align:center;font-size:10.5px;color:var(--g500);white-space:nowrap}
+.tc-back{display:inline-flex;align-items:center;gap:4px;font-size:14px;font-weight:600;color:var(--g600);
+  padding:6px 2px;margin-bottom:8px}
+.tc-empty{display:none}
+@media (min-width:900px){
+  /* 넓은 화면에서는 왼쪽에 목록, 오른쪽에 학생 한 명을 같이 둔다 */
+  .tc-bar{padding-left:28px;padding-right:28px}
+  .tc-body{overflow:hidden;display:grid;grid-template-columns:400px minmax(0,1fr);
+    max-width:1180px;width:100%;margin:0 auto}
+  .tc-list,.tc-det{display:block!important;max-width:none;margin:0;overflow:auto;height:100%;padding:20px 14px 40px 28px}
+  .tc-det{padding:20px 28px 40px 14px}
+  .tc-back{display:none}
+  .tc-empty{display:block}
+}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -872,6 +995,7 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
       <button class="btn" id="toSignup">시작하기</button>
       <button class="btn sub" id="toLogin">이미 아이디가 있어요</button>
       <button class="txtb" id="toGuest" style="align-self:center;margin-top:4px">가입 없이 둘러보기 →</button>
+      <button class="txtb" id="toTeacher" style="align-self:center">선생님이신가요? →</button>
     </div>
   </div>
 
@@ -969,10 +1093,17 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
       동의한 뒤에도 <b>설정 → 베타 테스트</b>에서 언제든 끌 수 있고,
       끄면 그다음부터 전송이 멈춥니다.</div>
 
+    <div class="gnote" style="margin-top:10px">
+      <b>보관 기간</b> 계정을 지울 때까지입니다. 설정에서 언제든 전부 지울 수 있어요.<br>
+      <b>보관 장소</b> 구글 스프레드시트입니다. 구글 서버라 한국 밖에 있을 수 있습니다.<br>
+      <b>보는 사람</b> 만든 사람. 선생님은 <b>학생이 공개를 켠 경우에만</b> 봅니다.<br>
+      <b>나이</b> 만 14세 이상만 쓸 수 있습니다.</div>
+
     <div class="gsp"></div>
     <div class="gbtns">
       <button class="btn" id="csYes">동의하고 시작하기</button>
       <button class="btn sub" id="csNo">동의하지 않고 쓰기</button>
+      <button class="txtb" id="csPriv" style="align-self:center">개인정보 처리방침 보기 →</button>
     </div>
   </div>
 
@@ -990,6 +1121,43 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
     <div class="gerr" id="rsErr"></div>
     <div class="gsp"></div>
     <div class="gbtns"><button class="btn" id="doReset">비밀번호 바꾸고 로그인</button></div>
+  </div>
+
+  <!-- 선생님 로그인 · 가입 신청 -->
+  <div class="gpane" id="g-teacher">
+    <button class="gback" id="bkT" aria-label="뒤로">&lsaquo;</button>
+    <div class="gt">선생님 화면</div>
+    <div class="gd">우리 학교 학생이 공개한 활동 기록을 봅니다.</div>
+    <div id="tcGateWarn"></div>
+    <div class="chips" id="tcTabs" style="margin-top:16px"></div>
+    <div id="tcApplyOnly">
+      <label class="lb" for="tcName">이름</label>
+      <input class="f" id="tcName" placeholder="학생에게 보일 이름" maxlength="30" autocomplete="off">
+      <label class="lb" for="tcSchool">학교코드</label>
+      <input class="f" id="tcSchool" placeholder="만든 사람에게 받은 6자리" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </div>
+    <label class="lb" for="tcId">아이디</label>
+    <input class="f" id="tcId" placeholder="영문·숫자 4~16자" maxlength="16" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <label class="lb" for="tcPw">비밀번호</label>
+    <input class="f" id="tcPw" type="password" placeholder="비밀번호" maxlength="100" autocomplete="off">
+    <div class="gerr" id="tcErr"></div>
+    <div id="tcOk"></div>
+    <div class="gnote" id="tcNote"></div>
+    <div class="gsp"></div>
+    <div class="gbtns"><button class="btn" id="tcGo">들어가기</button></div>
+  </div>
+</div>
+
+<!-- 선생님 화면 -->
+<div class="tch" id="tch" hidden>
+  <header class="tc-bar">
+    <div class="tc-bt"><b>선생님 화면</b><span id="tcSub"></span></div>
+    <button class="mini" id="tcReload">새로고침</button>
+    <button class="mini" id="tcExit">나가기</button>
+  </header>
+  <div class="tc-body">
+    <div class="tc-list" id="tcList"></div>
+    <div class="tc-det" id="tcDet"></div>
   </div>
 </div>
 
@@ -1358,14 +1526,218 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
 <script>
 /* =================== 유틸 =================== */
 function $(id){return document.getElementById(id);}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+/* =================== 바깥에서 들어온 자료 거르기 ===================
+   자료가 앱에 들어오는 길은 입력 칸만이 아니다. 백업 불러오기, 저장소에 이미
+   들어 있는 것, 서버가 준 공고가 있다. 입력 칸으로 쓴 기록은 아이디와 날짜를
+   앱이 만들어 주지만, 이 길로 오면 그 칸까지 남이 마음대로 채울 수 있다.
+
+   실제로 뚫려 있었다. 기록의 id 를 "><img src=x onerror=…> 로 채운 백업 파일을
+   불러오면 홈·자소서 화면에서 그 코드가 실행됐다. id·날짜는 '앱이 만든 값'이라고
+   믿고 esc() 없이 화면에 넣었기 때문이다. 친구가 보내준 백업을 여는 것은 이 앱이
+   직접 권하는 사용법이라, 있을 수 있는 일이다.
+
+   그래서 두 겹으로 막는다.
+     1) 여기서 모양을 본다 — 아이디는 정해진 글자만, 날짜는 YYYY-MM-DD 만.
+        모양이 다른 것은 들이지 않는다.
+     2) 화면에 넣는 자리에서도 esc() 를 거친다 (아래 각 자리).
+   하나가 빠져도 다른 하나가 막는다. */
+var SAFE_ID=/^[A-Za-z0-9_.:\-]{1,64}$/;
+var SAFE_DATE=/^\d{4}-\d{2}-\d{2}$/;
+function cleanStr(v,max){
+  if(typeof v==='number'&&isFinite(v)) v=String(v);
+  if(typeof v!=='string') return '';
+  return v.length>max?v.slice(0,max):v;
+}
+function cleanId(v){
+  if(typeof v==='number'&&isFinite(v)) v=String(v);
+  return (typeof v==='string'&&SAFE_ID.test(v))?v:'';
+}
+function cleanDate(v){
+  if(typeof v!=='string'||!SAFE_DATE.test(v)) return '';
+  var p=v.split('-'), m=+p[1], d=+p[2];
+  return (m>=1&&m<=12&&d>=1&&d<=31)?v:'';
+}
+/* 글자·숫자·참거짓과 그것들로 된 목록·묶음만 남긴다. 너무 깊거나 길면 자른다.
+   이름이 __proto__ 같은 것은 버린다 — 묶음의 성질 자체를 바꾸는 데 쓰인다. */
+function cleanPlain(v,depth){
+  depth=depth||0;
+  if(v===null||typeof v==='boolean') return v;
+  if(typeof v==='number') return isFinite(v)?v:null;
+  if(typeof v==='string') return v.length>5000?v.slice(0,5000):v;
+  if(depth>4||typeof v!=='object') return null;
+  if(Array.isArray(v)) return v.slice(0,300).map(function(x){ return cleanPlain(x,depth+1); });
+  var o={}, n=0;
+  Object.keys(v).forEach(function(k){
+    if(n>=60||k.length>60||k==='__proto__'||k==='constructor'||k==='prototype') return;
+    o[k]=cleanPlain(v[k],depth+1); n++;
+  });
+  return o;
+}
+function cleanObj(x){ return (x&&typeof x==='object'&&!Array.isArray(x))?cleanPlain(x):null; }
+function cleanTags(x){
+  var src=Array.isArray(x.tags)?x.tags:(typeof x.tag==='string'&&x.tag?[x.tag]:[]);
+  var out=[];
+  src.forEach(function(t){
+    t=cleanStr(t,20).trim();
+    if(t&&out.indexOf(t)<0&&out.length<8) out.push(t);
+  });
+  return out;
+}
+/* 저장소에서 읽을 때는(repair) 버리지 않고 살린다.
+   이 앱의 첫째 규칙은 '쓴 기록을 잃지 않는다'이다. 아이디 모양이 이상하면 새로
+   붙이고, 날짜 뒤에 군더더기가 붙었으면 앞의 날짜만 쓴다. 그래도 못 살리는 것은
+   화면에서만 빼고 따로 보관해 둔다(heldNow → 저장소의 'held'). 내보내기에 같이 나간다.
+   백업 파일을 불러올 때는 엄격하게 본다 — 파일은 그대로 남아 있으니 잃는 것이 없다. */
+var heldNow=[], heldAll=[], fixedNow=0;
+function newSafeId(p){ return p+Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+function salvageDate(v){
+  var m=/^(\d{4}-\d{2}-\d{2})/.exec(typeof v==='string'?v:'');
+  return m?cleanDate(m[1]):'';
+}
+function holdAside(kind,x){
+  if(x===null||x===undefined) return;
+  if(heldNow.length<300) heldNow.push({ kind:kind, at:iso(new Date()), item:cleanPlain(x) });
+}
+function cleanEntries(a,repair){
+  var out=[], seen={};
+  (Array.isArray(a)?a:[]).forEach(function(x){
+    var o=cleanObj(x); if(!o){ if(repair) holdAside('기록',x); return; }
+    var id=cleanId(x.id), date=cleanDate(x.date), text=cleanStr(x.text,5000);
+    if(repair){
+      if(!date){ date=salvageDate(x.date); if(date) fixedNow++; }
+      if(!id||seen[id]){ id=newSafeId('r'); fixedNow++; }
+    }
+    if(!id||!date||!text||seen[id]){ if(repair) holdAside('기록',x); return; }
+    seen[id]=1;
+    o.id=id; o.date=date; o.text=text; o.tags=cleanTags(x); delete o.tag;
+    out.push(o);
+  });
+  return out;
+}
+function cleanTodos(a,repair){
+  var out=[], seen={};
+  (Array.isArray(a)?a:[]).forEach(function(x){
+    var o=cleanObj(x); if(!o){ if(repair) holdAside('할 일',x); return; }
+    var id=cleanId(x.id), date=cleanDate(x.date), text=cleanStr(x.text,300);
+    if(repair){
+      if(!date){ date=salvageDate(x.date); if(date) fixedNow++; }
+      if(!id||seen[id]){ id=newSafeId('t'); fixedNow++; }
+    }
+    if(!id||!date||!text||seen[id]){ if(repair) holdAside('할 일',x); return; }
+    seen[id]=1;
+    o.id=id; o.date=date; o.text=text;
+    o.detail=cleanStr(x.detail,1000); o.from=cleanStr(x.from,100); o.done=(x.done===true);
+    out.push(o);
+  });
+  return out;
+}
+function cleanNames(a,max,cap){
+  var out=[];
+  (Array.isArray(a)?a:[]).forEach(function(x){
+    x=cleanStr(x,max).trim();
+    if(x&&out.indexOf(x)<0&&out.length<cap) out.push(x);
+  });
+  return out;
+}
+function cleanIds(a,cap){
+  var out=[];
+  (Array.isArray(a)?a:[]).forEach(function(x){
+    x=cleanId(x);
+    if(x&&out.indexOf(x)<0&&out.length<cap) out.push(x);
+  });
+  return out;
+}
+function cleanGoals(a){
+  var out=[], seen={};
+  (Array.isArray(a)?a:[]).forEach(function(x){
+    var o=cleanObj(x); if(!o) return;
+    var n=cleanStr(x.n,60).trim();
+    if(!n||seen[n]) return;
+    seen[n]=1;
+    o.n=n; o.st=cleanStr(x.st,30)||'필기 준비';
+    o.r=(typeof x.r==='number'&&isFinite(x.r))?x.r:(cleanId(x.r)||null);
+    out.push(o);
+  });
+  return out;
+}
+function cleanApt(x){
+  var o=cleanObj(x);
+  if(!o) return null;
+  /* 기록을 AI 가 읽어 준 결과는 점수(sc)가 없고 갈래 목록이 있다 */
+  if(x.mode==='ai'){
+    var gs=[];
+    (Array.isArray(x.groups)?x.groups:[]).slice(0,10).forEach(function(g){
+      var nm=cleanStr(g&&g.name,60).trim();
+      if(nm) gs.push({ name:nm, why:cleanStr(g.why,1000), ev:cleanIds(g.ev,60) });
+    });
+    return { mode:'ai', at:cleanDate(x.at)||'', enough:(x.enough===true), why:cleanStr(x.why,1000),
+             groups:gs, unknown:cleanNames(x.unknown,300,5), more:cleanNames(x.more,300,5) };
+  }
+  if(!x.sc||typeof x.sc!=='object'||Array.isArray(x.sc)) return null;
+  var sc={}, n=0;
+  Object.keys(x.sc).forEach(function(k){
+    var v=x.sc[k];
+    if(n<40&&k.length<=30&&!/[<>"'&]/.test(k)&&typeof v==='number'&&isFinite(v)){ sc[k]=v; n++; }
+  });
+  if(!n) return null;
+  o.sc=sc; o.top=cleanNames(x.top,30,6); o.at=cleanDate(x.at)||'';
+  return o;
+}
+/* 링크 주소는 https 로 시작하는 것만 쓴다. javascript: 같은 주소가 링크에 들어가면
+   누르는 순간 코드가 실행된다. esc() 는 꺾쇠와 따옴표만 바꿀 뿐 이건 못 막는다. */
+function safeUrl(u){
+  u=cleanStr(u,600).trim();
+  return /^https:\/\/[^\s"'<>\\]+$/i.test(u)?u:'';
+}
+/* 서버가 준 공고 한 건. 화면이 기대하는 모양으로 맞추고 나머지는 버린다. */
+function cleanJob(x){
+  var o=cleanObj(x); if(!o) return null;
+  var id=cleanId(x.id); if(!id) return null;
+  o.id=id;
+  ['co','job','cat','size','reg','locFull','edu','eduText','emp','exp','pay','closeType','src'].forEach(function(k){
+    o[k]=cleanStr(x[k],200);
+  });
+  o.note=cleanStr(x.note,400);
+  /* 근무지가 여러 곳인 공고 (서울,인천,경기 …) */
+  o.regs=cleanNames(x.regs,8,20);
+  o.req=cleanNames(x.req,60,20); o.pre=cleanNames(x.pre,60,20);
+  o.open=cleanDate(x.open); o.close=cleanDate(x.close);
+  o.url=safeUrl(x.url);
+  return o;
+}
+function cleanJobs(a){
+  var out=[], seen={};
+  (Array.isArray(a)?a:[]).forEach(function(x){
+    var o=cleanJob(x);
+    if(o&&!seen[o.id]&&out.length<600){ seen[o.id]=1; out.push(o); }
+  });
+  return out;
+}
+/* 백업 파일 하나를 통째로 거른다. 뺀 것이 몇 건인지도 세어 준다. */
+function cleanBackup(o){
+  var arr=function(x){ return Array.isArray(x)?x:[]; };
+  var out={
+    exportedAt:cleanDate(o.exportedAt)||'',
+    entries:cleanEntries(o.entries), todos:cleanTodos(o.todos),
+    certs:cleanNames(o.certs,60,100), certGoals:cleanGoals(o.certGoals),
+    jobs:cleanNames(o.jobs,40,30), favoritePostings:cleanIds(o.favoritePostings,300),
+    aptitude:o.aptitude?cleanApt(o.aptitude):null
+  };
+  out.dropped=(arr(o.entries).length-out.entries.length)+(arr(o.todos).length-out.todos.length)+
+    (arr(o.certGoals).length-out.certGoals.length)+(arr(o.favoritePostings).length-out.favoritePostings.length)+
+    (o.aptitude&&!out.aptitude?1:0);
+  return out;
+}
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-function kdate(s){var p=String(s).split('-');return p[0]+'년 '+(+p[1])+'월 '+(+p[2])+'일';}
+function kdate(s){var p=String(s).split('-');return (+p[0])+'년 '+(+p[1])+'월 '+(+p[2])+'일';}
 function shortd(s){var p=String(s).split('-');return (+p[1])+'.'+(+p[2]);}
 /* 내년 회차처럼 해가 다르면 연도를 붙여야 헷갈리지 않는다 */
 function shortdy(s){
   var p=String(s).split('-');
-  return (+p[0]===new Date().getFullYear()) ? (+p[1])+'.'+(+p[2]) : p[0].slice(2)+'. '+(+p[1])+'.'+(+p[2]);
+  /* 연도 칸도 숫자로 바꿔서 내보낸다. 글자 그대로 잘라 쓰면 날짜가 아닌 글이 섞여 나갈 수 있다. */
+  return (+p[0]===new Date().getFullYear()) ? (+p[1])+'.'+(+p[2]) : String(+p[0]).slice(2)+'. '+(+p[1])+'.'+(+p[2]);
 }
 function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._x);t._x=setTimeout(function(){t.classList.remove('on');},1900);}
 var CHECK='<svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg>';
@@ -1394,11 +1766,13 @@ var CONFIG={
   FORM_FIELD_SUM:'',
   COLLECT_URL:'',
   AI_URL:'',
-  /* 사람인 실제 공고 연동. 코드는 다 들어가 있고 이 값만 1로 바꾸면 켜진다.
-     켜기 전에 필요한 것: 사람인 이용신청 승인 → access-key →
-     Apps Script 의 스크립트 속성에 SARAMIN_KEY 로 저장.
-     자세한 건 '사람인-공고-연결하기.md' 참고. */
-  JOBS_LIVE:0,
+  /* 실제 공고 연동. 1이면 기업 탭을 열 때 서버에 실제 공고를 물어본다.
+     서버 주소(COLLECT_URL)가 없거나 서버에 공고 키가 없으면 예시만 보이고,
+     화면에 '지금 보이는 공고는 모두 예시'라고 나온다.
+     키는 여기 넣지 않는다 — Apps Script 의 스크립트 속성에 넣는다:
+       DATA_GO_KR_KEY (공공기관 공고) · SARAMIN_KEY (사람인)
+     자세한 건 '실제공고-연결하기.md' 참고. 0으로 바꾸면 아예 묻지 않는다. */
+  JOBS_LIVE:1,
   BETA:'베타 1차'
 };
 
@@ -1413,15 +1787,62 @@ var CONFIG={
 
    돌려주는 모양을 {content:[{text:...}]} 로 맞춘 이유는, 아래 다섯 곳이 이미 그
    모양을 기준으로 쓰여 있어서다. 그래야 화면을 그리는 코드를 한 줄도 안 건드린다. */
+/* AI 를 처음 쓸 때 한 번만 물어본다.
+   모든 AI 기능(자소서·면접·계획·적성·월간정리)이 aiCall 을 거치므로
+   여기 한 곳에 걸면 빠지는 자리가 없다. 기능마다 거는 것보다 안전하다. */
+var aiOKv='';
+async function aiAllowed(){
+  if(aiOKv===PRIVACY_VER) return true;
+  var v=await store.get(auth.key('aiOK'));
+  if(v===PRIVACY_VER){ aiOKv=v; return true; }
+  return await new Promise(function(res){
+    openSheet('AI를 쓰기 전에',
+      '<p style="font-size:14px;line-height:1.65;margin-bottom:12px">'+
+      'AI 기능을 쓰면 <b>그 순간에만</b> 필요한 내용이 <b>구글 AI로 전송</b>됩니다. '+
+      '한 번만 여쭙고 다음부터는 묻지 않습니다.</p>'+
+      '<div class="dbox d1"><div class="dh">나가는 것</div><div class="dd" style="line-height:1.65">'+
+        '자소서는 내가 고른 기록, 적성 읽기는 최근 기록 최대 60건.<br>'+
+        '기록에 사람 이름·학교·회사 이야기를 적었다면 그것도 같이 갑니다.</div></div>'+
+      '<div class="dbox d2" style="margin-top:10px"><div class="dh">나가지 않는 것</div>'+
+        '<div class="dd">비밀번호, 아이디, 이메일, 내신 등급</div></div>'+
+      '<div class="gnote" style="margin-top:12px"><b>안 쓰셔도 됩니다.</b> '+
+        'AI 기능을 안 써도 기록·자격증·채용은 그대로 쓸 수 있고, 그때는 '+
+        '아무것도 밖으로 나가지 않습니다. 남에게 보이면 곤란한 내용은 기록에 적지 마세요.</div>'+
+      '<div class="frow" style="margin-top:14px">'+
+        '<button class="btn sm" id="aiYes">알겠습니다, 쓸게요</button>'+
+        '<button class="btn sub sm auto" id="aiNo">안 쓸래요</button></div>'+
+      '<div style="text-align:center;margin-top:10px">'+
+        '<button class="txtb" id="aiPriv">개인정보 처리방침 보기 →</button></div>');
+    var done=false;
+    $('aiYes').onclick=async function(){
+      if(done) return; done=true;
+      aiOKv=PRIVACY_VER;
+      await store.set(auth.key('aiOK'),PRIVACY_VER);
+      closeSheet(); res(true);
+    };
+    $('aiNo').onclick=function(){ if(done) return; done=true; closeSheet(); res(false); };
+    $('aiPriv').onclick=openPrivacy;
+  });
+}
+
 async function aiCall(prompt,maxTokens,feature){
   var url=aiUrl();
   if(!url) throw new Error('AI_URL 미설정');
+  if(!(await aiAllowed())){
+    var e0=new Error('AI를 쓰지 않기로 하셨습니다. 설정에서 다시 켤 수 있어요.');
+    e0.fromServer=true; throw e0;
+  }
   var res=await fetch(url,{
     method:'POST',
     headers:{'Content-Type':'text/plain;charset=utf-8'},
     body:JSON.stringify({
       kind:'ai', feature:feature||'', prompt:prompt, maxTokens:maxTokens||1000,
-      user:{ id:(typeof auth!=='undefined'&&auth.user&&auth.user.id)||'' }
+      user:{ id:(typeof auth!=='undefined'&&auth.user&&auth.user.id)||'' },
+      /* 서버에 올라간 계정이면 본인 확인 값을 같이 보낸다. 그러면 서버가 하루 횟수를
+         사람별로 센다 — 이름 없는 요청이 한도를 다 써도 내 몫은 남는다.
+         내 컴퓨터의 실행기나 직접 지정한 AI 서버로 갈 때는 보내지 않는다. */
+      id:(url===serverUrl()&&typeof accMine==='function'&&accMine())?auth.user.id:undefined,
+      hash:(url===serverUrl()&&typeof accMine==='function'&&accMine())?auth.user.ph:undefined
     })
   });
   var d=await res.json();
@@ -1460,7 +1881,12 @@ function setAiOverride(u){
   aiBanner();
   return null;
 }
-function aiUrl(){ return aiOverride||serverUrl(); }
+/* AI 를 어디로 보낼지. 순서가 중요하다.
+   1) 직접 지정한 주소 (발표·모델 비교용 임시 지정)
+   2) 로컬 실행기의 중계 — 내 컴퓨터에서 쓸 때. 키는 내 컴퓨터 파일에만 있다
+   3) Apps Script — 학생들이 각자 폰으로 쓸 때. 키는 서버에만 있다
+   어느 쪽이든 앱은 키를 모른다. 저장소가 공개라 앱에 키를 적으면 다 보인다. */
+function aiUrl(){ return aiOverride||(localAI?'api/ai':'')||serverUrl(); }
 /* 임시 서버를 쓰는 동안에는 화면 위에 계속 띄워 둔다.
    켜 둔 것을 잊고 "AI가 왜 안 되지" 하며 헤매는 일을 막는다. */
 function aiBanner(){
@@ -1495,6 +1921,15 @@ var savedLive=[];
 var liveState='idle';     /* idle | loading | ok | nokey | fail */
 var liveMsg='';
 var liveAt=0;
+/* 어느 출처에서 몇 건을 언제 받았는지. 서버가 알려 준 그대로 화면에 적는다. */
+var liveSources=[];
+function cleanSources(a){
+  return (Array.isArray(a)?a:[]).slice(0,6).map(function(x){
+    x=x||{};
+    return { id:cleanStr(x.id,20), name:cleanStr(x.name,40), ok:x.ok===true, count:Math.max(0,Math.floor(+x.count||0)),
+             at:cleanStr(x.at,40), cached:x.cached===true, error:cleanStr(x.error,200) };
+  }).filter(function(x){ return x.name; });
+}
 
 async function fetchJobs(keywords,count){
   if(!CONFIG.JOBS_LIVE){ liveState='off'; return []; }
@@ -1502,18 +1937,19 @@ async function fetchJobs(keywords,count){
   var res=await fetch(serverUrl(),{
     method:'POST',
     headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body:JSON.stringify({
-      kind:'jobs', keywords:keywords||'', count:count||20,
-      user:{ id:(auth.user&&auth.user.id)||'' }
-    })
+    /* 아이디는 보내지 않는다. 공고를 찾는 데 누구인지는 필요 없다. */
+    body:JSON.stringify({ kind:'jobs', keywords:keywords||'', count:count||20 })
   });
   var d=await res.json();
+  if(!d||typeof d!=='object') d={ok:false};
+  liveSources=cleanSources(d.sources);
   if(!d.ok){
     liveState = d.reason==='nokey' ? 'nokey' : 'fail';
-    liveMsg = d.error||'공고를 불러오지 못했습니다';
+    liveMsg = cleanStr(d.error,200)||'공고를 불러오지 못했습니다';
     return [];
   }
-  return (d.jobs||[]).map(function(o){
+  /* 서버가 준 것도 그대로 믿지 않는다. 아이디·날짜·링크 주소의 모양을 본다. */
+  return cleanJobs(d.jobs).map(function(o){
     /* 사람인은 마감일이 없는 공고도 있다(상시 채용). 그럴 때 D-day 칸이
        깨지지 않도록 넉넉한 날짜를 넣고 '상시'로 표시한다. */
     if(!o.close){ o.close=iso(new Date(Date.now()+90*864e5)); o.always=1; }
@@ -1527,7 +1963,7 @@ async function fetchJobs(keywords,count){
 function jobKeywords(){
   var w=[];
   if(wantJobs&&wantJobs.length) w=w.concat(wantJobs.slice(0,2));
-  if(!w.length&&aptResult) w.push(aptRank(aptResult.sc)[0]);
+  if(!w.length&&aptSc()) w.push(aptRank(aptSc())[0]);
   if(!w.length&&myCerts.length){
     var c=CERTS.filter(function(x){ return myCerts.indexOf(x.id)>-1; })[0];
     if(c) w.push(c.name.replace(/기능사|산업기사|기능장|기사/g,'').trim());
@@ -1640,16 +2076,265 @@ function gisRepaint(){
   gisRender(gisState.host,gisState.text,gisState.cb);
 }
 
+/* =================== 저장소 ===================
+   예전에는 localStorage 하나만 썼고, 쓰다가 실패해도 조용히 넘어갔다.
+   실제로 재보니(probe-save.js) 용량이 차면 setItem 이 예외를 던지는데 그걸
+   삼켜서, 학생 화면에는 기록이 그대로 보이는데 저장은 하나도 안 된 상태가
+   된다. 새로고침해야 사라진 걸 안다. 기록하라고 만든 앱에서 제일 나쁜 고장이다.
+
+   그래서 두 가지를 바꿨다.
+     1) IndexedDB 를 먼저 쓴다. localStorage 는 보통 5MB 인데 IndexedDB 는
+        수백 MB 까지 쓸 수 있다. 못 쓰는 환경이면 예전처럼 localStorage 로
+        내려가고, 성공했을 때도 localStorage 에 같은 값을 한 벌 더 남겨
+        둔다(둘 중 하나가 날아가도 살아남게).
+     2) 실패를 숨기지 않는다. set 은 성공 여부를 돌려주고, 둘 다 실패하면
+        화면 맨 위에 경고가 뜨고 '지금 파일로 받아두기' 버튼이 나온다. */
+
+var IDB_NAME='worklog', IDB_STORE='kv', idbP=null, idbDead=false;
+
+function idbOpen(){
+  if(idbDead) return Promise.reject(new Error('idb 없음'));
+  if(idbP) return idbP;
+  idbP=new Promise(function(res,rej){
+    var rq;
+    try{ rq=indexedDB.open(IDB_NAME,1); }catch(e){ return rej(e); }
+    rq.onupgradeneeded=function(){ try{ rq.result.createObjectStore(IDB_STORE); }catch(e){} };
+    rq.onsuccess=function(){ res(rq.result); };
+    rq.onerror=function(){ rej(rq.error||new Error('idb 열기 실패')); };
+    rq.onblocked=function(){ rej(new Error('idb 잠김')); };
+    /* 시크릿 모드에서 open 이 영원히 아무 신호도 안 주는 브라우저가 있다.
+       그대로 두면 앱이 첫 화면에서 멈춘다. */
+    setTimeout(function(){ rej(new Error('idb 응답 없음')); },3000);
+  }).catch(function(e){ idbP=null; idbDead=true; throw e; });
+  return idbP;
+}
+
+function idbDo(mode,fn){
+  return idbOpen().then(function(db){
+    return new Promise(function(res,rej){
+      var tx,st,rq;
+      try{ tx=db.transaction(IDB_STORE,mode); st=tx.objectStore(IDB_STORE); rq=fn(st); }
+      catch(e){ return rej(e); }
+      tx.oncomplete=function(){ res(rq?rq.result:undefined); };
+      tx.onabort=tx.onerror=function(){ rej(tx.error||new Error('idb 쓰기 실패')); };
+    });
+  });
+}
+
+/* 저장이 실패한 적이 있는가. 설정 화면 진단과 경고바가 본다. */
+var saveFails=0, saveFailWhy='', saveFailKey='', persistOK=null;
+
 var store={
   get:async function(k){
-    try{ if(window.storage){ var r=await window.storage.get(k); return r&&r.value?r.value:null; } }catch(e){}
+    try{
+      var v=await idbDo('readonly',function(st){ return st.get(k); });
+      if(v!==undefined&&v!==null) return v;
+    }catch(e){}
     try{ return localStorage.getItem(k); }catch(e){ return null; }
   },
   set:async function(k,v){
-    try{ if(window.storage){ await window.storage.set(k,v); return; } }catch(e){}
-    try{ localStorage.setItem(k,v); }catch(e){}
+    v=String(v);
+    var idbOK=false;
+    try{ await idbDo('readwrite',function(st){ return st.put(v,k); }); idbOK=true; }catch(e){}
+    /* 한 벌 더 남겨둔다. 여기서 실패해도 IndexedDB 가 됐으면 문제없다. */
+    var lsOK=false;
+    try{ localStorage.setItem(k,v); lsOK=true; }catch(e){}
+    if(idbOK||lsOK){ localQueue(); return true; }
+    /* 브라우저 저장이 둘 다 막혔어도 컴퓨터 파일 저장이 살아 있으면
+       기록이 사라지지는 않는다. 그 경우에는 바로 파일로 쓴다. */
+    if(localOn){ localQueue(); }
+    saveFails++; saveFailKey=k;
+    try{ saveFailWhy=(window.event&&'')||''; }catch(e){}
+    try{ localStorage.setItem(k,v); }catch(e2){ saveFailWhy=(e2&&(e2.name||e2.message))||'알 수 없음'; }
+    try{ onSaveFail(); }catch(e3){}
+    return false;
+  },
+  del:async function(k){
+    try{ await idbDo('readwrite',function(st){ return st.delete(k); }); }catch(e){}
+    try{ localStorage.removeItem(k); }catch(e){}
   }
 };
+
+/* 저장이 실패했을 때. 조용히 넘어가면 학생은 다 날린 뒤에 안다.
+   그래서 끌 수 없는 경고를 띄우고, 그 자리에서 파일로 받을 수 있게 한다. */
+function onSaveFail(){
+  var el=document.getElementById('saveBar');
+  if(!el){
+    el=document.createElement('div');
+    el.id='saveBar'; el.className='wbar bad';
+    el.style.position='relative'; el.style.zIndex='60';
+    document.body.insertBefore(el,document.body.firstChild);
+  }
+  el.hidden=false;
+  el.innerHTML='<b>방금 쓴 내용이 저장되지 않았습니다.</b><br>'+
+    '기기 저장 공간이 꽉 찼거나 브라우저가 저장을 막고 있습니다. '+
+    '<b>지금 화면에 보이는 것은 창을 닫으면 사라집니다.</b> '+
+    '먼저 파일로 받아두세요.'+
+    '<div class="wb">'+
+      '<button id="sbExp">지금 파일로 받기</button>'+
+      '<button id="sbRetry">다시 저장해 보기</button>'+
+    '</div>';
+  var a=el.querySelector('#sbExp');
+  if(a) a.onclick=function(){ try{ exportJson(); }catch(e){} };
+  var b=el.querySelector('#sbRetry');
+  if(b) b.onclick=async function(){
+    var before=saveFails;
+    try{ await save(); }catch(e){}
+    if(saveFails===before){ el.hidden=true; try{ toast('저장됐습니다'); }catch(e){} }
+    else { try{ toast('아직 저장이 안 됩니다'); }catch(e){} }
+  };
+}
+
+/* 안드로이드·크롬은 저장 공간이 모자라면 오래된 사이트 데이터를 지운다.
+   이걸 요청해 두면 '지우지 않음'으로 표시되어 함부로 지워지지 않는다.
+   두 달 동안 매일 쓰는 앱이라 이게 없으면 통째로 날아갈 수 있다.
+   브라우저가 거절할 수도 있다(사용 빈도 등을 본다). 거절당해도 앱은 그대로
+   돌아가고, 결과는 설정 화면 진단에 그대로 적는다. */
+async function askPersist(){
+  try{
+    if(!navigator.storage||!navigator.storage.persist){ persistOK=null; return; }
+    if(await navigator.storage.persisted()){ persistOK=true; return; }
+    persistOK=await navigator.storage.persist();
+  }catch(e){ persistOK=null; }
+}
+
+
+/* =================== 내 컴퓨터에 파일로 저장 ===================
+   '작업일지 실행.bat' 으로 열었을 때만 켜진다. 그 실행기가 컴퓨터 안에
+   작은 서버를 띄우고, 앱은 거기에 기록 전체를 JSON 파일로 보낸다.
+
+   왜 필요한가
+     브라우저 저장소는 '인터넷 사용 기록 삭제'를 한 번 누르면 같이 지워진다.
+     두 달치 기록이 그렇게 날아가면 되돌릴 방법이 없다. 파일로 남겨 두면
+     그때도 살아 있고, 눈에 보이니까 USB 로 옮기는 것도 된다.
+
+   그냥 웹으로 열면 ping 이 실패해서 조용히 꺼진다. 없는 기능을 있는 척
+   하지 않는다 — 화면 표시도 실제로 연결됐을 때만 뜬다. */
+
+var localOn=false, localAI=false, localDir='', localLast=0, localTimer=null, localWhy='';
+
+async function localPing(){
+  try{
+    var r=await fetch('api/ping',{cache:'no-store'});
+    if(!r.ok) throw new Error('ping '+r.status);
+    var d=await r.json();
+    localOn=!!d.ok; localDir=d.dir||'';
+    /* 실행기에 AI 키가 들어 있으면 AI 중계도 그쪽으로 보낸다.
+       그러면 Apps Script 배포 없이도 내 컴퓨터에서 AI 가 돈다. */
+    localAI=!!d.ai;
+  }catch(e){ localOn=false; localAI=false; localWhy=String(e&&e.message||e); }
+  localBadge();
+}
+
+/* 저장할 때마다 보내면 파일을 너무 자주 쓴다. 3초 모았다가 한 번 보낸다. */
+function localQueue(){
+  if(!localOn) return;
+  if(localTimer) clearTimeout(localTimer);
+  localTimer=setTimeout(function(){ localTimer=null; localSave(); },3000);
+}
+
+async function localSave(){
+  if(!localOn) return false;
+  try{
+    var u=auth.user||{};
+    var body={
+      id: auth.isGuest()?'둘러보기':(u.id||'둘러보기'),
+      name: auth.isGuest()?null:(u.name||null),
+      savedAt: new Date().toISOString(),
+      app:'작업일지(Worklog)',
+      data:{ entries:entries, todos:todos, certs:myCerts, certGoals:certGoals,
+             jobs:wantJobs, favoritePostings:favs, aptitude:aptResult }
+    };
+    var r=await fetch('api/save',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+                                  body:JSON.stringify(body)});
+    if(!r.ok) throw new Error('save '+r.status);
+    var d=await r.json();
+    if(!d.ok) throw new Error(d.error||'save 실패');
+    localLast=Date.now(); localBadge();
+    return true;
+  }catch(e){
+    /* 실패해도 앱은 계속 돌아간다. 다만 '파일로도 저장됨'이라고
+       거짓으로 표시하면 안 되므로 표시를 끈다. */
+    localOn=false; localWhy=String(e&&e.message||e); localBadge();
+    return false;
+  }
+}
+
+/* 계정 목록을 컴퓨터 파일(데이터\계정.json)에 남긴다.
+   담기는 것: 아이디, 이름, 소금, 비밀번호 해시, 연결된 구글 주소.
+   비밀번호 원문은 없다 — 브라우저에 들어 있는 것과 같은 값이고,
+   PBKDF2 로 21만 번 돌린 뒤라 되돌릴 수 없다.
+   다만 '계정 파일'이므로 남에게 보내지 말 것. 안내서에 적어 두었다. */
+async function localSaveAccounts(us){
+  if(!localOn) return false;
+  try{
+    var r=await fetch('api/accounts',{method:'POST',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(us||{})});
+    return r.ok;
+  }catch(e){ return false; }
+}
+
+/* 켤 때 한 번. 브라우저에서 사라진 계정을 파일에서 되살린다.
+   브라우저에 이미 있는 아이디는 건드리지 않는다 — 그쪽이 더 최신일 수
+   있고, 덮어쓰면 방금 바꾼 비밀번호가 옛것으로 돌아간다. */
+async function localRestoreAccounts(){
+  if(!localOn) return;
+  try{
+    var r=await fetch('api/accounts',{cache:'no-store'});
+    if(!r.ok) return;                       /* 저장된 것이 없으면 그냥 넘어간다 */
+    var d=await r.json();
+    if(!d.ok||!d.users) return;
+    var now=await auth.users(), added=0;
+    for(var k in d.users){
+      if(!d.users.hasOwnProperty(k)) continue;
+      /* 파일이 손상됐거나 누가 고쳐 놓았을 수 있다. 아이디 모양이 맞고
+         내용이 묶음인 것만 되살린다. */
+      if(!ID_RE.test(k)) continue;
+      var uo=cleanObj(d.users[k]);
+      if(!uo) continue;
+      if(now[k]) continue;                  /* 브라우저 쪽이 이긴다 */
+      now[k]=uo; added++;
+    }
+    if(added){
+      await store.set('worklog:users',JSON.stringify(now));
+      try{ toast(added+'개 계정을 컴퓨터 파일에서 되살렸습니다'); }catch(e){}
+    }
+  }catch(e){}
+}
+
+function localBadge(){
+  var el=document.getElementById('locBar');
+  if(!localOn){ if(el) el.hidden=true; return; }
+  if(!el){
+    el=document.createElement('div');
+    el.id='locBar'; el.className='wbar';
+    el.style.cssText='position:relative;z-index:55;background:var(--blue-bg,#EAF2FF);color:#1B4EA8';
+    document.body.insertBefore(el,document.body.firstChild);
+  }
+  el.hidden=false;
+  el.innerHTML='<b>내 컴퓨터에도 저장되고 있습니다.</b> '+
+    (localAI?'<b>AI도 내 컴퓨터에서 중계합니다.</b> ':'')+
+    (localDir?('<span style="opacity:.85">'+esc(localDir)+'</span> '):'')+
+    (localLast?'· 마지막 저장 '+new Date(localLast).toLocaleTimeString('ko-KR'):'')+
+    '<div class="wb"><button id="lbNow">지금 한 번 더 저장</button></div>';
+  var b=el.querySelector('#lbNow');
+  if(b) b.onclick=async function(){
+    var okk=await localSave();
+    try{ toast(okk?'컴퓨터에 저장했습니다':'컴퓨터 저장에 실패했습니다'); }catch(e){}
+  };
+}
+
+/* 남은 공간을 사람이 읽는 말로. 설정 진단에서 쓴다. */
+async function storeRoom(){
+  try{
+    if(!navigator.storage||!navigator.storage.estimate) return '';
+    var e=await navigator.storage.estimate();
+    if(!e||!e.quota) return '';
+    var mb=function(n){ return Math.round(n/1048576); };
+    return mb(e.usage||0)+'MB 씀 / '+mb(e.quota)+'MB 쓸 수 있음';
+  }catch(e){ return ''; }
+}
 
 /* =================== 사용자 (시연용 로그인) ===================
    ★ 나중에 진짜 로그인으로 바꿀 때는 이 auth 객체 안만 교체하면 된다.
@@ -1681,6 +2366,9 @@ function hex(buf){
   }).join('');
 }
 
+async function sha256hex(t){
+  return hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(t))));
+}
 var auth={
   user:null,
   uid:function(){ return this.user?this.user.id:'guest'; },
@@ -1690,7 +2378,13 @@ var auth={
     var v=await store.get('worklog:users');
     try{ return v?JSON.parse(v):{}; }catch(e){ return {}; }
   },
-  save:async function(us){ await store.set('worklog:users',JSON.stringify(us)); },
+  save:async function(us){
+    await store.set('worklog:users',JSON.stringify(us));
+    /* 로컬 실행기로 열었으면 계정 목록도 컴퓨터 파일로 한 벌 남긴다.
+       기록만 파일로 남기고 계정은 안 남기면, 브라우저를 지웠을 때
+       기록 파일은 있는데 그걸 열 계정이 없는 상태가 된다. */
+    localSaveAccounts(us);
+  },
 
   /* --- 비밀번호 저장 ---
      비밀번호를 그대로 두면 저장소를 열어본 사람이 바로 읽는다. 그래서 계정마다 다른
@@ -1764,8 +2458,36 @@ var auth={
     return eqConst(await this.hashOld(pw,salt), st);
   },
   verify:async function(u,pw){
+    if(u.lph){
+      /* 로그아웃해 둔 계정. 서버에 통하는 값(ph)은 지웠고, 그 값을 한 번 더 섞은 것(lph)만 있다.
+         비밀번호가 맞으면 ph 를 다시 만들 수 있다. */
+      var h=await this.hash(pw,u.salt||'');
+      if(h.indexOf('pbkdf2$')!==0) return false;
+      var ok=eqConst(await sha256hex(String(u.lsalt||'')+'|'+h), String(u.lph));
+      if(ok){
+        this._vh={id:u.id,h:h};
+        /* 지금 로그인해 있는 본인이면 바로 되돌려 둔다 (구글로 들어온 뒤 비밀번호를 확인한 경우) */
+        if(this.user&&this.user.id===u.id) await this.update(u.id,{ph:h,lph:null,lsalt:null});
+      }
+      return ok;
+    }
     if(!u.ph) return true;   /* 비밀번호 기능 이전에 만든 계정 */
     return await this.verifyHash(u.ph,pw,u.salt||'');
+  },
+  /* 비밀번호가 있는 계정인가 (로그아웃해 둔 계정은 ph 대신 lph 가 있다) */
+  hasPw:function(u){ return !!(u&&(u.ph||u.lph)); },
+  /* 로그아웃할 때 부른다. 저장소에 서버에 통하는 값이 남지 않게, 한 번 더 섞은 것으로 바꿔 둔다.
+     전에는 로그아웃해도 그 값이 브라우저에 그대로 있어서, 같은 컴퓨터를 쓰는 사람이
+     꺼내면 비밀번호를 몰라도 서버의 내 계정에 들어올 수 있었다. */
+  lock:async function(){
+    var u=this.user; if(!u||u.guest) return;
+    var ph=String(u.ph||'');
+    if(ph.indexOf('pbkdf2$'+this.ITER+'$')!==0) return;
+    if(!(window.crypto&&crypto.subtle&&crypto.subtle.digest)) return;
+    try{
+      var ls=this.newSalt(), lph=await sha256hex(ls+'|'+ph);
+      await this.update(u.id,{ph:null,lph:lph,lsalt:ls});
+    }catch(e){}
   },
   /* 옛 방식으로 저장된 계정을 새 방식으로 올린다 */
   needsUpgrade:function(u){
@@ -1784,10 +2506,32 @@ var auth={
     return {ok:true,msg:'쓸 수 있는 아이디예요'};
   },
 
+  /* 이 구글 주소를 이미 쓰고 있는 계정을 찾는다.
+     없으면 null. 자기 자신(exceptId)은 빼고 본다. */
+  byMail:async function(mail,exceptId){
+    mail=String(mail||'').trim().toLowerCase();
+    if(!mail) return null;
+    var us=await this.users();
+    for(var k in us){
+      if(!us.hasOwnProperty(k)) continue;
+      if(exceptId&&k===exceptId) continue;
+      if(String(us[k].gmail||'').trim().toLowerCase()===mail) return us[k];
+    }
+    return null;
+  },
+
   signup:async function(o){
     var c=await this.checkId(o.id);
     if(!c.ok) return c.msg;
     if(!pwOk(o.pw)) return '비밀번호는 영문을 포함해 8자 이상이어야 합니다';
+    /* 같은 구글 주소로 계정을 여러 개 만들면 계정 되찾기가 망가진다.
+       그 주소로 찾았을 때 어느 계정이 내 것인지 알 수 없기 때문이다.
+       주소를 붙이는 쪽(linkmail)은 이미 막아 뒀는데 가입 쪽이 뚫려 있었다. */
+    if(o.gmail){
+      var dup=await this.byMail(o.gmail);
+      if(dup) return '이 구글 계정은 이미 \''+dup.id+'\' 아이디에 연결되어 있습니다. '+
+                     '그 아이디로 로그인하거나, 구글 연결 없이 가입해 주세요.';
+    }
     var salt=this.newSalt();
     var rec={id:o.id,name:o.name,salt:salt,ph:await this.hash(o.pw,salt)};
     if(o.gmail){ rec.gmail=o.gmail; rec.viaGoogle=true; }
@@ -1848,6 +2592,12 @@ var auth={
         (n>0&&n<=2?' (앞으로 '+n+'번 더 틀리면 잠시 잠깁니다)':'');
     }
     await this.clearFail(id);
+    /* 로그아웃해 둔 계정이면, 방금 맞은 비밀번호로 만든 값을 되돌려 넣는다 */
+    if(us[id].lph&&this._vh&&this._vh.id===id){
+      us[id].ph=this._vh.h; delete us[id].lph; delete us[id].lsalt;
+      await this.save(us);
+    }
+    this._vh=null;
     /* 옛 방식으로 저장돼 있던 계정을 지금 방식으로 조용히 올린다.
        비밀번호는 방금 맞았으니 이 자리에서만 다시 해시할 수 있다. */
     if(this.needsUpgrade(us[id])){
@@ -1860,7 +2610,16 @@ var auth={
     this.user=us[id]; await store.set('worklog:session',id);
     return null;
   },
-  update:async function(id,patch){
+  /* 계정 정보 고치기는 한 번에 하나씩 차례로 한다.
+     '읽고 → 고치고 → 저장'하는 사이에 다른 고치기가 끼어들면, 나중에 저장한 쪽이 먼저 고친 것을
+     지워 버린다. 서버와 이야기하는 일들(올렸다는 표시, 학교 연결, 구글 연결)이 거의 동시에
+     끝날 때 실제로 그렇게 될 수 있었다. */
+  update:function(id,patch){
+    var self=this, run=function(){ return self._update(id,patch); };
+    this._uq=(this._uq||Promise.resolve()).then(run,run);
+    return this._uq;
+  },
+  _update:async function(id,patch){
     var us=await this.users();
     if(!us[id]) return '그런 아이디가 없습니다';
     Object.keys(patch).forEach(function(k){
@@ -1873,7 +2632,7 @@ var auth={
   setPw:async function(id,pw){
     if(!pwOk(pw)) return '비밀번호는 영문을 포함해 8자 이상이어야 합니다';
     var salt=this.newSalt();
-    return await this.update(id,{salt:salt,ph:await this.hash(pw,salt)});
+    return await this.update(id,{salt:salt,ph:await this.hash(pw,salt),lph:null,lsalt:null});
   },
   /* 구글 계정으로 아이디 찾기 */
   findByMail:async function(m){
@@ -1899,7 +2658,8 @@ var auth={
     if(ch) await this.save(us);
   },
   restore:async function(){
-    var sid=await store.get('worklog:session');
+    /* 같이 쓰는 컴퓨터로 표시한 계정은 이 창에만 로그인 상태를 둔다 */
+    var sid=(typeof accSsGet==='function'&&accSsGet())||await store.get('worklog:session');
     if(!sid) return false;
     if(sid==='guest'){ await this.guest(); return true; }
     var us=await this.users();
@@ -2392,29 +3152,49 @@ async function load(){
   }catch(e){} }
 
   var v=await store.get(auth.key('entries'));
-  if(v){ try{ entries=JSON.parse(v)||[]; }catch(e){ entries=[]; } }
+  /* 저장소에 들어 있는 것도 한 번 거른다. 이 거르기가 생기기 전에 불러온
+     백업이 이미 들어가 있을 수 있다. */
+  heldNow=[]; fixedNow=0;
+  if(v){ try{ entries=cleanEntries(JSON.parse(v),true); }catch(e){ entries=[]; } }
   if(prefs.certs){ var c=await store.get(auth.key('certs'));
-    if(c){ try{ myCerts=JSON.parse(c)||[]; }catch(e){} }
+    if(c){ try{ myCerts=cleanNames(JSON.parse(c),60,100); }catch(e){} }
     var ca=await store.get(auth.key('certat'));
-    if(ca){ try{ certAt=JSON.parse(ca)||{}; }catch(e){} }
+    if(ca){ try{ certAt=cleanObj(JSON.parse(ca))||{}; }catch(e){} }
     var cg=await store.get(auth.key('cgoals'));
-    if(cg){ try{ certGoals=JSON.parse(cg)||[]; }catch(e){} } }
+    if(cg){ try{ certGoals=cleanGoals(JSON.parse(cg)); }catch(e){} } }
   if(prefs.jobs){ var j=await store.get(auth.key('jobs'));
-    if(j){ try{ wantJobs=JSON.parse(j)||[]; }catch(e){} } }
+    if(j){ try{ wantJobs=cleanNames(JSON.parse(j),40,30); }catch(e){} } }
   if(prefs.done){ var d=await store.get(auth.key('done'));
-    if(d){ try{ done=JSON.parse(d)||{}; }catch(e){} } }
+    if(d){ try{ done=cleanObj(JSON.parse(d))||{}; }catch(e){} } }
   if(prefs.favs){ var fv=await store.get(auth.key('favs'));
-    if(fv){ try{ favs=JSON.parse(fv)||[]; }catch(e){} }
+    if(fv){ try{ favs=cleanIds(JSON.parse(fv),300); }catch(e){} }
     var fj=await store.get(auth.key('favjobs'));
-    if(fj){ try{ savedLive=JSON.parse(fj)||[]; }catch(e){} } }
+    if(fj){ try{ savedLive=cleanJobs(JSON.parse(fj)); }catch(e){} } }
   if(prefs.apt){ var ap=await store.get(auth.key('apt'));
-    if(ap&&ap!=='null'){ try{ var o2=JSON.parse(ap); if(o2&&o2.sc) aptResult=o2; }catch(e){} } }
+    if(ap&&ap!=='null'){ try{ aptResult=cleanApt(JSON.parse(ap)); }catch(e){} } }
   /* 할 일은 활동 기록과 같은 본체 데이터라 항상 저장한다.
      계획을 세워도 저장이 안 되면 "계획 → 실행 → 기록" 흐름이 끊긴다. */
   var ma=await store.get(auth.key('monthai'));
-  if(ma){ try{ monthAI=JSON.parse(ma)||{}; }catch(e){} }
+  if(ma){ try{ monthAI=cleanObj(JSON.parse(ma))||{}; }catch(e){} }
   var td=await store.get(auth.key('todos'));
-  if(td){ try{ todos=JSON.parse(td)||[]; }catch(e){} }
+  if(td){ try{ todos=cleanTodos(JSON.parse(td),true); }catch(e){} }
+  /* 화면에서 뺀 것은 따로 보관하고, 고쳐 쓴 것은 바로 저장한다.
+     저장을 안 하면 켤 때마다 아이디가 새로 붙어 고른 기록 표시가 풀린다. */
+  heldAll=[];
+  var hv=await store.get(auth.key('held'));
+  if(hv){ try{ var ha=JSON.parse(hv); if(Array.isArray(ha)) heldAll=ha.slice(-300); }catch(e){} }
+  if(heldNow.length||fixedNow){
+    if(heldNow.length){
+      heldAll=heldAll.concat(heldNow).slice(-300);
+      await store.set(auth.key('held'),JSON.stringify(heldAll));
+    }
+    await store.set(auth.key('entries'),JSON.stringify(entries));
+    await store.set(auth.key('todos'),JSON.stringify(todos));
+    if(heldNow.length){
+      try{ toast('모양이 맞지 않는 자료 '+heldNow.length+'건은 화면에서 빼고 따로 보관했습니다'); }catch(e){}
+    }
+    heldNow=[]; fixedNow=0;
+  }
   betaOK=((await store.get(auth.key('beta')))==='1');
   betaAt=(await store.get(auth.key('betaAt')))||'';
   betaFail=Number(await store.get(auth.key('betaFail')))||0;
@@ -2423,24 +3203,30 @@ async function load(){
   betaCount=parseInt((await store.get(auth.key('betaN')))||'0',10)||0;
   renderCerts(); renderJobs(); renderTagPick(); render(); renderHome();
 }
-function save(){ store.set(auth.key('entries'),JSON.stringify(entries)); }
-function saveMonthAI(){ store.set(auth.key('monthai'),JSON.stringify(monthAI)); }
+function save(){ return store.set(auth.key('entries'),JSON.stringify(entries)); }
+function saveMonthAI(){ return store.set(auth.key('monthai'),JSON.stringify(monthAI)); }
 
 function saveCerts(){
   if(!prefs.certs) return;
-  store.set(auth.key('certs'),JSON.stringify(myCerts));
-  store.set(auth.key('certat'),JSON.stringify(certAt));
+  /* 저장 성공 여부를 돌려준다. 호출한 쪽이 기다리지 않아도 되지만,
+     기다리면 실패를 알 수 있다 — 경고바의 '다시 저장해 보기'가 이걸 쓴다. */
+  return Promise.all([
+    store.set(auth.key('certs'),JSON.stringify(myCerts)),
+    store.set(auth.key('certat'),JSON.stringify(certAt))
+  ]).then(function(r){ return r[0]&&r[1]; });
 }
-function saveGoals(){ if(prefs.certs) store.set(auth.key('cgoals'),JSON.stringify(certGoals)); }
-function saveJobs(){ if(prefs.jobs) store.set(auth.key('jobs'),JSON.stringify(wantJobs)); }
+function saveGoals(){ if(prefs.certs) return store.set(auth.key('cgoals'),JSON.stringify(certGoals)); }
+function saveJobs(){ if(prefs.jobs) return store.set(auth.key('jobs'),JSON.stringify(wantJobs)); }
 function saveFavs(){
   if(!prefs.favs) return;
-  store.set(auth.key('favs'),JSON.stringify(favs));
   /* 별표가 풀린 공고는 저장에서도 뺀다 */
   savedLive=savedLive.filter(function(o){ return favs.indexOf(o.id)>-1; });
-  store.set(auth.key('favjobs'),JSON.stringify(savedLive));
+  return Promise.all([
+    store.set(auth.key('favs'),JSON.stringify(favs)),
+    store.set(auth.key('favjobs'),JSON.stringify(savedLive))
+  ]).then(function(r){ return r[0]&&r[1]; });
 }
-function saveTodos(){ store.set(auth.key('todos'),JSON.stringify(todos)); }
+function saveTodos(){ return store.set(auth.key('todos'),JSON.stringify(todos)); }
 async function saveApt(){ if(prefs.apt) await store.set(auth.key('apt'),JSON.stringify(aptResult)); }
 function mark(k){ if(!done[k]){ done[k]=true;
   if(prefs.done) store.set(auth.key('done'),JSON.stringify(done)); } }
@@ -2448,7 +3234,8 @@ function mark(k){ if(!done[k]){ done[k]=true;
 /* 스위치를 끄면 이미 저장된 것도 즉시 지운다. 끄기만 하고 남겨두면 거짓말이 된다. */
 async function clearKey(k){
   await store.set(auth.key(k), k==='done'?'{}':(k==='apt'?'null':'[]'));
-  try{ localStorage.removeItem(auth.key(k)); }catch(e){}
+  /* IndexedDB 와 localStorage 양쪽에 있을 수 있으므로 둘 다 지운다 */
+  await store.del(auth.key(k));
 }
 async function togglePref(k){
   prefs[k]=!prefs[k];
@@ -2670,7 +3457,7 @@ function renderMonth(){
   d.list.forEach(function(e){ (byDay[e.date]=byDay[e.date]||[]).push(e); });
   Object.keys(byDay).sort().forEach(function(dt){
     h+='<div class="card" style="padding:13px 15px;margin-bottom:8px">'+
-      '<div class="sub2" style="margin-bottom:7px">'+kdate(dt)+'</div>'+
+      '<div class="sub2" style="margin-bottom:7px">'+esc(kdate(dt))+'</div>'+
       byDay[dt].map(function(e){
         return '<div class="rec"><span class="tt">'+tagHtml(tagLabel(e))+' '+esc(e.text)+'</span></div>';
       }).join('')+'</div>';
@@ -2788,6 +3575,7 @@ function renderHome(){
        '기록이 이 브라우저에만 남고 아이디에 저장되지 않아요.</div>'+
        '<button class="mini" id="gsign" style="background:var(--card)">아이디 만들기</button></div>';
   }
+  h+=accHomeCard();
 
   /* 누르면 갈 화면. 다 끝냈으면 기록으로 보낸다. */
   var heroGo = nx ? nx.go : 'cal';
@@ -2821,7 +3609,7 @@ function renderHome(){
       (late?'<p class="muted" style="margin-bottom:12px">'+late+'개는 날짜가 지났습니다. 날짜를 옮기거나 지금 해보세요.</p>':'')+
       open2.slice(0,3).map(function(t){
         var n=ddays(t.date);
-        return '<button class="step" data-td="'+t.date+'">'+
+        return '<button class="step" data-td="'+esc(t.date)+'">'+
           '<span class="ck" style="background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:700">'+
           (n<0?'지남':(n===0?'오늘':'D-'+n))+'</span>'+
           '<span class="tx"><b>'+esc(t.text)+'</b><span>'+shortd(t.date)+
@@ -2838,6 +3626,16 @@ function renderHome(){
       '<p class="muted" style="margin-bottom:14px">자격증부터 고르기 전에 적성 검사를 먼저 해보세요. '+
       '16개 질문에 답하면 6개 분야 중 잘 맞는 순서와 그 일이 실제로 어떤지 알려줍니다. 3분 걸립니다.</p>'+
       '<button class="btn" id="hApt">적성 검사 하기</button></div>';
+  }else if(!aptSc()){
+    /* 기록을 AI 가 읽어 준 결과. 6개 분야 점수가 아니므로 '순서로 잘 맞습니다'라고
+       말하지 않고, AI 가 든 갈래 이름만 보여준다. */
+    var gn=(Array.isArray(aptResult.groups)?aptResult.groups:[]).map(function(g){ return g&&g.name; }).filter(Boolean);
+    h+='<div class="card"><div class="st">기록으로 알아본 내 방향 '+
+      '<span class="cnt">'+esc(aptResult.at||'')+'</span></div>'+
+      '<p class="muted" style="margin-bottom:13px">'+(gn.length
+        ? '<b>'+esc(gn.slice(0,3).join(' · '))+'</b> — 내가 쓴 기록을 근거로 AI 가 읽은 것입니다. 검사 결과가 아닙니다.'
+        : '기록을 근거로 댈 수 있는 방향을 아직 찾지 못했습니다.')+'</p>'+
+      '<div class="frow"><button class="btn sub sm" id="hApt">결과 다시 보기</button></div></div>';
   }else{
     var ar=aptRank(aptResult.sc);
     h+='<div class="card"><div class="st">내 적성 검사 결과 '+
@@ -2882,6 +3680,7 @@ function renderHome(){
     '</div>';
 
   $('homebody').innerHTML=h;
+  accHomeBind();
   Array.prototype.forEach.call($('homebody').querySelectorAll('[data-go]'),function(b){
     b.onclick=function(){ go(this.dataset.go); };
   });
@@ -3016,14 +3815,14 @@ function todoHtml(){
   return '<div class="tdbox"><div class="tdh">준비 계획에서 온 할 일 '+td.length+'개</div>'+
     td.map(function(t){
       return '<div class="td'+(t.done?' done':'')+'">'+
-        '<button class="tdck" data-tg="'+t.id+'" aria-label="완료 표시">'+
+        '<button class="tdck" data-tg="'+esc(t.id)+'" aria-label="완료 표시">'+
         '<svg viewBox="0 0 24 24"><path d="M20 6.5 9.4 17.1 4 11.7"/></svg></button>'+
         '<div class="tdb"><div class="t">'+esc(t.text)+'</div>'+
         (t.detail?'<div class="d">'+esc(t.detail)+'</div>':'')+
         (t.from?'<div class="f">'+esc(t.from)+' 준비 계획</div>':'')+
         '<div class="tdact">'+
-        '<button class="on2" data-wr="'+t.id+'">한 일로 기록하기</button>'+
-        '<button data-tdel="'+t.id+'">삭제</button></div>'+
+        '<button class="on2" data-wr="'+esc(t.id)+'">한 일로 기록하기</button>'+
+        '<button data-tdel="'+esc(t.id)+'">삭제</button></div>'+
         '</div></div>';
     }).join('')+'</div>';
 }
@@ -3074,12 +3873,13 @@ function renderDay(){
   el.innerHTML=todoHtml()+list.map(function(e){
     var tl=tagsOf(e); if(!tl.length) tl=['기타'];
     return '<div class="ent'+(editingId===e.id?' editing':'')+'">'+
-      '<div class="top">'+tl.map(tagHtml).join('')+'<span class="sp"></span>'+
-      '<span class="acts"><button data-ed="'+e.id+'">수정</button>'+
-      '<button class="rm" data-id="'+e.id+'">삭제</button></span></div>'+
+      '<div class="top">'+tl.map(tagHtml).join('')+accHideMark(e)+'<span class="sp"></span>'+
+      '<span class="acts">'+accHideBtn(e)+'<button data-ed="'+esc(e.id)+'">수정</button>'+
+      '<button class="rm" data-id="'+esc(e.id)+'">삭제</button></span></div>'+
       '<p>'+esc(e.text)+'</p></div>';
   }).join('')+'<div style="height:8px"></div>';
   bindTodo(el);
+  accHideBind(el);
   Array.prototype.forEach.call(el.querySelectorAll('[data-ed]'),function(b){
     b.onclick=function(){ startEdit(this.dataset.ed); };
   });
@@ -3105,7 +3905,7 @@ function startEdit(id){
   $('save').textContent='수정 저장';
   $('cancelEdit').style.display='';
   $('editbar').innerHTML='<div class="editbox"><b>기록을 수정하고 있습니다</b>'+
-    '<div class="r"><span>날짜 옮기기</span><input type="date" id="edate" value="'+e.date+'"></div></div>';
+    '<div class="r"><span>날짜 옮기기</span><input type="date" id="edate" value="'+esc(e.date)+'"></div></div>';
   renderDay();
   $('etext').focus();
 }
@@ -3162,9 +3962,9 @@ function renderPick(){
   }
   pl.innerHTML=sorted.map(function(e){
     var on=!!picked[e.id];
-    return '<div class="pick'+(on?' on':'')+'" data-id="'+e.id+'">'+
+    return '<div class="pick'+(on?' on':'')+'" data-id="'+esc(e.id)+'">'+
       '<span class="cb">'+CHECK+'</span><span class="in">'+
-      '<span class="d">'+e.date.replace(/-/g,'.')+' · '+esc(tagLabel(e))+'</span>'+
+      '<span class="d">'+esc(String(e.date).replace(/-/g,'.'))+' · '+esc(tagLabel(e))+'</span>'+
       '<span class="t">'+esc(e.text)+'</span></span></div>';
   }).join('');
   Array.prototype.forEach.call(pl.querySelectorAll('.pick'),function(c){
@@ -3451,7 +4251,7 @@ $('cadd').addEventListener('keydown',function(e){ if(e.key==='Enter') $('caddbtn
 
 function renderAptMini(){
   var el=$('aptmini'); if(!el) return;
-  if(!aptResult){ el.innerHTML=''; return; }
+  if(!aptSc()){ el.innerHTML=''; return; }
   var rank=aptRank(aptResult.sc), mx=Math.max(1,aptResult.sc[rank[0]]);
   el.innerHTML='<div class="quiz" style="margin-top:11px">'+
     '<div style="font-size:13px;font-weight:700;color:var(--g500);margin-bottom:10px">'+
@@ -3480,7 +4280,14 @@ function aptScores(ans){
   });
   return sc;
 }
+/* 문항으로 푼 검사의 점수. 기록을 AI 가 읽어 준 결과(mode:'ai')에는 점수가 없다.
+   전에는 결과가 있기만 하면 점수가 있다고 보고 읽어서, AI 로 적성을 읽은 뒤에는
+   홈 화면이 그려지다 멈췄다. 점수가 필요한 자리는 이걸로 확인한다. */
+function aptSc(){
+  return (aptResult&&aptResult.sc&&typeof aptResult.sc==='object')?aptResult.sc:null;
+}
 function aptRank(sc){
+  sc=sc||{};
   return JOBS.slice().sort(function(a,b){
     if(sc[b]!==sc[a]) return sc[b]-sc[a];
     return JOBS.indexOf(a)-JOBS.indexOf(b);
@@ -3489,7 +4296,7 @@ function aptRank(sc){
 function openApt(force){
   aptAns=[]; aptStep=-1;
   $('apt').hidden=false;
-  if(!force && aptResult) drawAptResult(aptResult.sc,true);
+  if(!force && aptResult) showApt(aptResult);
   else drawAptIntro();
 }
 function closeApt(){ $('apt').hidden=true; window.scrollTo(0,0); }
@@ -3501,23 +4308,248 @@ function aptHead(pct,label,closeOnly){
     (closeOnly?'<div style="flex:1"></div>':'')+
     '<button class="apx" id="aptX" aria-label="닫기">✕</button></div>';
 }
+
+/* =================== 기록으로 알아보는 적성 (AI) ===================
+   문항 대신 학생이 쓴 기록을 AI가 읽는다. 특성화고 과는 조리·미용·디자인·
+   보건간호·회계·관광·반도체·방송까지 아주 많아서, 6개 갈래로 묶은 문항으로는
+   담을 수가 없다. 기록에서 출발하면 갈래를 미리 정해둘 필요가 없다.
+
+   믿지 않고 대조한다
+     AI 는 "너는 ○○ 쪽이야"를 그럴듯하게 지어낼 수 있고, 진로를 정하는 데
+     쓰이는 화면이라 그게 실제 피해가 된다. 그래서 주장마다 근거가 된 기록
+     id 를 대게 하고, 화면에 그리기 전에 그 id 가 진짜 있는 기록인지 맞춰
+     본다. 없는 id 를 댄 주장은 통째로 버린다(aptKeep). */
+
+var APT_MIN = 5;          /* 이 정도는 쌓여야 말할 거리가 된다 */
+var aptBusy = false;
+
+function aptCanAI(){
+  if(!aiUrl()) return {ok:false, why:'noai'};
+  if(entries.length < APT_MIN) return {ok:false, why:'few'};
+  return {ok:true};
+}
+
+/* AI에게 보낼 기록. 너무 길면 잘라서 보낸다 — 프롬프트가 커지면 느리고 비싸다. */
+function aptFeed(){
+  var list = entries.slice().sort(function(a,b){ return (a.date<b.date)?1:-1; }).slice(0,60);
+  return list.map(function(e){
+    var t = String(e.text||'').replace(/\s+/g,' ').slice(0,200);
+    var g = (e.tags||[]).join(',');
+    return '- id:'+e.id+' | '+(e.date||'')+' | '+t+(g?(' | 태그:'+g):'');
+  }).join('\n');
+}
+
+function aptPrompt(){
+  return [
+'너는 한국 특성화고 학생의 진로를 같이 들여다보는 사람이다.',
+'아래는 학생이 직접 쓴 활동 기록이다. 이 기록에 **실제로 적혀 있는 것만** 근거로',
+'어떤 갈래의 일이 보이는지 정리해라.',
+'',
+'반드시 지킬 것',
+'1. 기록에 없는 경험을 지어내지 마라. 추측해서 덧붙이지 마라.',
+'2. 갈래는 2~4개. 이름은 네가 자유롭게 붙여라(미리 정해진 목록 없음).',
+'   학과 이름이 아니라 "정밀 측정·가공", "사람 응대", "위생 관리"처럼',
+'   기록에서 실제로 보이는 일의 성격으로 붙여라.',
+'3. 갈래마다 근거가 된 기록 id 를 1개 이상 반드시 "근거" 에 넣어라.',
+'   위 목록에 있는 id 만 써라. 근거를 못 대겠으면 그 갈래를 빼라.',
+'4. 특정 직업·학과·회사를 "너는 이걸 해라"라고 단정하지 마라.',
+'   보이는 것까지만 말하고, 결정은 학생이 한다.',
+'5. 기록이 적거나 한쪽에 몰려 있으면 "충분한가"를 false 로 하고 왜 그런지 적어라.',
+'',
+'아래 JSON 모양 그대로만 답하고 다른 말은 붙이지 마라.',
+'{',
+'  "충분한가": true,',
+'  "왜": "판단하기에 충분한지, 아니면 왜 이른지 한두 문장",',
+'  "갈래": [',
+'    {"이름":"갈래 이름","설명":"기록에서 무엇이 보였는지 2~3문장","근거":["기록id","기록id"]}',
+'  ],',
+'  "아직모르는것": ["기록만으로는 알 수 없는 점 1~3개"],',
+'  "더써보면좋을것": ["이런 걸 더 적으면 뚜렷해진다 1~3개"]',
+'}',
+'',
+'학생 기록:',
+aptFeed()
+  ].join('\n');
+}
+
+/* AI가 댄 근거를 실제 기록과 대조한다. 없는 id 를 댄 갈래는 버린다. */
+function aptKeep(res){
+  var byId = {};
+  entries.forEach(function(e){ byId[e.id] = e; });
+  var kept = [], dropped = 0;
+  ((res && res['갈래']) || []).forEach(function(g){
+    if(!g) return;
+    var ev = ((g['근거']||[])).map(function(id){ return byId[id]; }).filter(Boolean);
+    if(!ev.length){ dropped++; return; }
+    kept.push({ name:String(g['이름']||'').slice(0,40),
+                why:String(g['설명']||'').slice(0,400),
+                ev:ev.slice(0,5) });
+  });
+  return { kept:kept, dropped:dropped };
+}
+
+async function aptRunAI(){
+  if(aptBusy) return;
+  var can = aptCanAI();
+  if(!can.ok){ drawAptIntro(); return; }
+  aptBusy = true;
+  $('aptin').innerHTML = aptHead(0,'',true)+
+    '<div class="glogo" style="margin-bottom:22px">적</div>'+
+    '<div class="gt">기록을 읽고 있어요</div>'+
+    '<div class="gd">기록 '+entries.length+'건을 살펴보는 중입니다. 10초쯤 걸립니다.</div>';
+  if($('aptX')) $('aptX').onclick=closeApt;
+
+  var res=null, err='';
+  try{
+    var out = await aiCall(aptPrompt(), 1800, '적성');
+    var txt = (out && out.content && out.content[0] && out.content[0].text) || '';
+    try{ res = JSON.parse(txt); }
+    catch(e){
+      /* 가끔 앞뒤에 말을 붙여 온다. 중괄호 구간만 떼어내 다시 해본다. */
+      var a=txt.indexOf('{'), b=txt.lastIndexOf('}');
+      if(a>-1&&b>a) res = JSON.parse(txt.slice(a,b+1));
+      else throw e;
+    }
+  }catch(e){
+    err = aiErrMsg('AI가 기록을 읽지 못했습니다. 잠시 뒤 다시 해보세요.', e);
+  }
+  aptBusy = false;
+
+  if(err){
+    $('aptin').innerHTML = aptHead(0,'',true)+
+      '<div class="gt">지금은 어렵습니다</div>'+
+      '<div class="warnbox" style="margin-top:14px">'+err+'</div>'+
+      '<div class="gsp"></div>'+
+      '<div class="gbtns"><button class="btn sub" id="aptBack">돌아가기</button></div>';
+    $('aptX').onclick=closeApt; $('aptBack').onclick=drawAptIntro;
+    return;
+  }
+
+  var f = aptKeep(res);
+  aptResult = { mode:'ai', at:stamp(), enough:!!(res&&res['충분한가']),
+                why:String((res&&res['왜'])||''),
+                groups:f.kept.map(function(g){
+                  return { name:g.name, why:g.why, ev:g.ev.map(function(e){ return e.id; }) };
+                }),
+                unknown:((res&&res['아직모르는것'])||[]).slice(0,3).map(String),
+                more:((res&&res['더써보면좋을것'])||[]).slice(0,3).map(String) };
+  await saveApt();
+  drawAptAI(f, res);
+}
+
+function drawAptAI(f, res){
+  var enough = !!(res && res['충분한가']);
+  var h = aptHead(100,'',true)+
+    '<div class="gt">기록에서 보이는 것</div>'+
+    '<div class="gd">기록 '+entries.length+'건을 읽고 정리했습니다. 검사 점수가 아니라 '+
+      '<b>적어둔 것에서 보이는 것</b>입니다.</div>';
+
+  if(!enough){
+    h += '<div class="warnbox" style="margin-top:14px"><b>아직 판단하기엔 이릅니다.</b><br>'+
+         esc(String((res&&res['왜'])||'기록이 더 쌓이면 뚜렷해집니다.'))+'</div>';
+  }
+
+  if(!f.kept.length){
+    h += '<div class="warnbox" style="margin-top:14px">'+
+         '<b>AI가 근거를 대지 못했습니다.</b><br>'+
+         '기록에 없는 이야기를 지어낼 수 있어서, 근거로 댄 기록이 실제로 있는지 '+
+         '맞춰 보고 안 맞으면 버립니다. 이번에는 남은 것이 없었습니다. '+
+         '기록을 조금 더 쓰고 다시 해보세요.</div>';
+  } else {
+    f.kept.forEach(function(g,i){
+      h += '<div class="dbox d'+(i===0?'1':'2')+'" style="margin-top:12px">'+
+           '<div class="dh">'+esc(g.name)+'</div>'+
+           '<div class="dd" style="line-height:1.65">'+esc(g.why)+'</div>'+
+           '<div class="lb" style="margin-top:10px">이렇게 본 근거</div>';
+      g.ev.forEach(function(e){
+        h += '<div class="ditem" style="align-items:flex-start">'+
+             '<span style="flex:0 0 76px;color:var(--g500)">'+esc(e.date||'')+'</span>'+
+             '<b style="font-weight:500;text-align:left">'+esc(String(e.text||'').slice(0,80))+'</b></div>';
+      });
+      h += '</div>';
+    });
+    if(f.dropped){
+      h += '<p class="muted" style="margin-top:10px">근거를 못 댄 '+f.dropped+'개는 빼고 보여줍니다.</p>';
+    }
+  }
+
+  var un = ((res&&res['아직모르는것'])||[]).slice(0,3);
+  if(un.length){
+    h += '<div class="dbox d1" style="margin-top:12px"><div class="dh">기록만으로는 모르는 것</div>'+
+         '<div class="dd">'+un.map(function(x){ return '· '+esc(String(x)); }).join('<br>')+'</div></div>';
+  }
+  var mo = ((res&&res['더써보면좋을것'])||[]).slice(0,3);
+  if(mo.length){
+    h += '<div class="dbox d2" style="margin-top:12px"><div class="dh">이런 걸 더 적으면 뚜렷해져요</div>'+
+         '<div class="dd">'+mo.map(function(x){ return '· '+esc(String(x)); }).join('<br>')+'</div></div>';
+  }
+
+  h += '<div class="gnote" style="margin-top:14px">이건 <b>검사 결과가 아니라 지금까지 적은 것의 정리</b>입니다. '+
+       '기록이 쌓이면 달라집니다. 진로는 선생님·부모님과 같이 정하세요.</div>'+
+       '<div class="gsp"></div>'+
+       '<div class="gbtns"><button class="btn sub" id="aptAgain">다시 읽기</button>'+
+       '<button class="btn sub" id="aptBack2">돌아가기</button></div>';
+
+  $('aptin').innerHTML = h;
+  $('aptX').onclick=closeApt;
+  $('aptAgain').onclick=aptRunAI;
+  $('aptBack2').onclick=drawAptIntro;
+}
+
 function drawAptIntro(){
+  var can=aptCanAI();
   $('aptin').innerHTML=aptHead(0,'',true)+
     '<div class="glogo" style="margin-bottom:22px">적</div>'+
-    '<div class="gt">어느 분야가<br>나에게 맞을까요</div>'+
-    '<div class="gd">'+APT.length+'개 질문에 답하면 6개 분야 중 잘 맞는 순서를 보여줍니다.<br>3분 정도 걸려요.</div>'+
-    '<div class="gflow"><div class="gfl"><i>1</i>무엇이 재미있는지 (흥미)</div>'+
-    '<div class="gfl"><i>2</i>무엇을 견딜 수 있는지 (작업 환경)</div>'+
-    '<div class="gfl"><i>3</i>어떻게 일하고 싶은지 (성향)</div>'+
-    '<div class="gfl"><i>4</i>어떻게 되고 싶은지 (목표)</div></div>'+
-    '<div class="gnote"><b>정답이 없는 검사입니다.</b> 잘하는 것보다 <b>오래 할 수 있는 것</b>을 찾는 게 목적이라, '+
-    '솔직하게 고르는 편이 더 정확합니다. 결과는 참고 자료이고 마지막에 직접 고칠 수 있습니다.</div>'+
-    '<div class="gsp"></div>'+
-    '<div class="gbtns"><button class="btn" id="aptGo">검사 시작하기</button>'+
-    (aptResult?'<button class="btn sub" id="aptOld">지난 결과 보기</button>':'')+'</div>';
+    '<div class="gt">어느 쪽 일이<br>나에게 보일까요</div>'+
+
+    /* 1) 기록으로 — 권하는 길 */
+    '<div class="dbox d1" style="margin-top:4px">'+
+      '<div class="dh">내 기록으로 알아보기</div>'+
+      '<div class="dd" style="line-height:1.65">그동안 적어둔 실습·자격증 기록을 읽고, '+
+        '거기서 보이는 것을 정리해 줍니다. <b>근거가 된 기록을 같이 보여줍니다.</b><br>'+
+        '과가 무엇이든 됩니다 — 미리 정해진 분야 목록이 없습니다.</div>'+
+      (can.ok
+        ? '<div class="frow" style="margin-top:12px"><button class="btn sm" id="aptAI">기록 '+entries.length+'건으로 알아보기</button></div>'
+        : '<div class="warnbox" style="margin-top:10px">'+
+          (can.why==='noai'
+            ? '<b>AI가 아직 켜지지 않았습니다.</b><br>설정에서 AI를 연결하면 쓸 수 있습니다.'
+            : '<b>기록이 '+entries.length+'건입니다.</b><br>'+APT_MIN+'건쯤 쌓이면 읽을 거리가 생깁니다. 기록 탭에서 몇 개만 더 적어보세요.')+
+          '</div>')+
+    '</div>'+
+
+    /* 2) 문항으로 — 되지만 한계를 밝힌다 */
+    '<div class="dbox d2" style="margin-top:12px">'+
+      '<div class="dh">질문에 답해서 알아보기</div>'+
+      '<div class="dd" style="line-height:1.65">'+APT.length+'개 질문, 3분쯤 걸립니다.<br>'+
+        '<b>다만 이 질문들은 공업 계열 기준으로 만들어졌습니다.</b> '+
+        '자동차정비·기계가공·전기설비·설계IT·생산조립·물류 여섯 갈래 안에서만 답이 나옵니다. '+
+        '조리·미용·디자인·보건·회계처럼 다른 과라면 위쪽 <b>기록으로 알아보기</b>를 쓰세요.</div>'+
+      '<div class="frow" style="margin-top:12px"><button class="btn sub sm" id="aptGo">질문 시작하기</button></div>'+
+    '</div>'+
+
+    (aptResult?'<div class="gsp"></div><div class="gbtns">'+
+      '<button class="btn sub" id="aptOld">지난 결과 보기</button></div>':'<div class="gsp"></div>');
+
   $('aptX').onclick=closeApt;
   $('aptGo').onclick=function(){ aptStep=0; drawAptQ(); };
-  if($('aptOld')) $('aptOld').onclick=function(){ drawAptResult(aptResult.sc,true); };
+  if($('aptAI')) $('aptAI').onclick=aptRunAI;
+  if($('aptOld')) $('aptOld').onclick=function(){ showApt(aptResult); };
+}
+
+/* 지난 결과는 두 가지 모양이 있다 — 문항 점수(sc)와 기록 읽기(mode:'ai') */
+function showApt(r){
+  if(!r){ drawAptIntro(); return; }
+  if(r.mode==='ai'){
+    var byId={}; entries.forEach(function(e){ byId[e.id]=e; });
+    var kept=(r.groups||[]).map(function(g){
+      return { name:g.name, why:g.why,
+               ev:(g.ev||[]).map(function(id){ return byId[id]; }).filter(Boolean) };
+    }).filter(function(g){ return g.ev.length; });
+    drawAptAI({kept:kept,dropped:0},
+      {'충분한가':r.enough,'왜':r.why,'아직모르는것':r.unknown,'더써보면좋을것':r.more});
+    return;
+  }
+  drawAptResult(r.sc,true);
 }
 function drawAptQ(){
   var q=APT[aptStep], n=aptStep+1;
@@ -3810,7 +4842,7 @@ function askTodoDate(text,detail,from,d,cb){
     '<div style="font-size:15px;font-weight:600;line-height:1.5;margin-bottom:4px">'+esc(text)+'</div>'+
     (detail?'<p class="muted" style="margin-bottom:4px">'+esc(detail)+'</p>':'')+
     '<label class="lb" for="tdDate">언제까지 할까요</label>'+
-    '<input class="f" id="tdDate" type="date" value="'+d+'">'+
+    '<input class="f" id="tdDate" type="date" value="'+esc(d)+'">'+
     '<p class="muted" style="margin-top:10px">계획에 적힌 기간을 보고 자동으로 잡은 날짜입니다. 바꿔도 됩니다.</p>'+
     '<div class="gbtns" style="margin-top:18px">'+
     '<button class="btn" id="tdOk">캘린더에 넣기</button>'+
@@ -4012,7 +5044,8 @@ async function feedback(i,btn){
     var d=await aiCall(prompt,700,'답변피드백');
     var p=JSON.parse(d.content.map(function(x){return x.text||'';}).join('\n').replace(/```json|```/g,'').trim());
     fb.innerHTML='<div class="fbin">'+
-      (p.score!=null?'<div class="fs"><b>'+p.score+'</b><span>/ 10점</span></div>':'')+
+      /* 점수도 AI 가 준 값이다. 숫자일 거라고 믿고 그대로 넣지 않는다. */
+      (p.score!=null?'<div class="fs"><b>'+esc(String(p.score).slice(0,6))+'</b><span>/ 10점</span></div>':'')+
       (p.good?'<div class="fbl g"><b>좋은 점</b>'+esc(p.good)+'</div>':'')+
       (p.improve?'<div class="fbl b"><b>고칠 점</b>'+esc(p.improve)+'</div>':'')+
       (p.rewrite?'<div class="fbl r"><b>이렇게 답하면</b>'+esc(p.rewrite)+'</div>':'')+
@@ -4063,8 +5096,9 @@ function gConnectBtn(id,label){
     '<span style="width:19px;height:19px;display:block;flex:0 0 auto">'+GLOGO+'</span>'+
     (label||'구글 계정으로 인증')+' <span class="dm">(시연)</span></button>';
 }
-function gLinkedBox(mail,delId){
-  var real=(googleWhy()==='ok');
+function gLinkedBox(mail,delId,ver){
+  /* ver 를 주면 그 주소가 실제로 확인된 것인지로 표시한다 */
+  var real=(ver===undefined)?(googleWhy()==='ok'):!!ver;
   return '<div class="glinked"'+(real?'':' style="background:var(--g100)"')+'>'+CHECK+
     '<b'+(real?'':' style="color:var(--g700)"')+'>'+esc(mail)+
     (real?'':' <span style="font-weight:600;color:var(--g500);font-size:12px">확인 안 됨</span>')+
@@ -4107,17 +5141,20 @@ function checkIdLive(){
 
 /* --- 게이트 화면 전환 --- */
 var suGmail='', fdGmail='', rsTarget=null;
+/* 아이디 찾기에서 구글이 확인해 준 증표. 이것이 있을 때만 비밀번호를 다시 만들 수 있다. */
+var fdTok=null, rsSrv=null;
 function showGate(p){
   $('gate').hidden=false;
-  ['intro','signup','login','find','reset','consent'].forEach(function(k){
+  ['intro','signup','login','find','reset','consent','teacher'].forEach(function(k){
     $('g-'+k).classList.toggle('on',k===p);
   });
-  ['suErr','liErr','fdErr','rsErr'].forEach(function(k){ if($(k)) $(k).textContent=''; });
+  ['suErr','liErr','fdErr','rsErr','tcErr'].forEach(function(k){ if($(k)) $(k).textContent=''; });
   if(p==='signup'){ renderSuG(); drawRules('suPw','suPwRules'); checkIdLive(); renderGoogleTop('su'); }
   if(p==='login'){ renderGoogleTop('li'); }
   if(p==='find'){ renderFdG(); $('fdOut').innerHTML=''; }
   if(p==='reset'){ drawRules('rsPw','rsRules'); }
   if(p==='consent'){ renderConsent(); }
+  if(p==='teacher'){ tcGate(); }
   window.scrollTo(0,0);
 }
 function hideGate(){ $('gate').hidden=true; }
@@ -4128,12 +5165,13 @@ async function enterApp(){
   go(prefs.startPage||'home');
   renderWarn();
   autoBeta();
+  accEnter();
 }
 
 $('toSignup').onclick=function(){ showGate('signup'); };
 $('toSignup2').onclick=function(){ showGate('signup'); };
 $('toLogin').onclick=function(){ showGate('login'); listIds(); };
-$('toFind').onclick=function(){ fdGmail=''; showGate('find'); };
+$('toFind').onclick=function(){ fdGmail=''; fdTok=null; rsSrv=null; showGate('find'); };
 $('bk1').onclick=function(){ showGate('intro'); };
 $('bk2').onclick=function(){ showGate('intro'); };
 $('bk3').onclick=function(){ showGate('login'); listIds(); };
@@ -4172,6 +5210,10 @@ $('doSignup').onclick=async function(){
   if(pw!==pw2){ $('suErr').textContent='비밀번호 확인이 다릅니다'; $('suPw2').focus(); return; }
   var err=await auth.signup({id:id,name:name,pw:pw,gmail:suGmail});
   if(err){ $('suErr').textContent=err; return; }
+  /* 구글 단추로 받은 주소(확인된 것)와 손으로 적은 주소를 구분해 둔다 */
+  if(suGmail&&gToken&&String((parseJwt(gToken)||{}).email||'').toLowerCase()===suGmail.toLowerCase()){
+    await auth.update(id,{gv:1});
+  }
   $('suPw').value=''; $('suPw2').value=''; suGmail='';
   drawRules('suPw','suPwRules'); $('suPw2Chk').textContent='';
   await afterAuth(true); toast(name+'님, 시작해 볼까요');
@@ -4186,8 +5228,25 @@ $('doLogin').onclick=async function(){
   var id=$('liId').value.trim(), pw=$('liPw').value;
   if(!id){ $('liErr').textContent='아이디를 입력해 주세요'; $('liId').focus(); return; }
   var err=await auth.login(id,pw);
+  if(err&&accOn()&&ID_RE.test(id)){
+    /* 이 기기에는 없는 아이디일 수 있다(폰을 바꿨거나 브라우저를 지웠을 때).
+       그럴 때만 서버에 물어본다. 이 기기에 있는 아이디는 이 기기의 답을 따른다. */
+    var usL=await auth.users();
+    var hasL=Object.keys(usL).some(function(k){ return k.toLowerCase()===id.toLowerCase(); });
+    if(!hasL&&!(await auth.lockLeft(id))){
+      $('liErr').textContent='서버에서 확인하는 중…';
+      var e2=await accLoginServer(id,pw);
+      if(e2===null){ err=null; await auth.clearFail(id); }
+      else if(e2) err=e2;
+    }else if(hasL&&usL[id]&&(usL[id].onServer===1||usL[id].onServer==='pw')&&!(await auth.lockLeft(id))){
+      /* 이 기기에 있는 계정인데 비밀번호가 안 맞는다. 다른 기기에서 비밀번호를 바꿨을 수 있으니
+         서버에 한 번 물어본다. 서버가 맞다고 하면 이 기기의 값을 맞추고 들어간다. */
+      $('liErr').textContent='서버에서 확인하는 중…';
+      if((await accRelogin(id,pw))===null) err=await auth.login(id,pw);
+    }
+  }
   if(err){ $('liErr').textContent=err; if(err.indexOf('비밀번호')>-1) $('liPw').focus(); return; }
-  var noPw=!auth.user.ph;
+  var noPw=!auth.hasPw(auth.user);
   $('liPw').value='';
   await afterAuth(false);
   toast(noPw?'설정에서 비밀번호를 만들어 주세요':'다시 오셨네요');
@@ -4205,19 +5264,37 @@ async function listIds(){
 
 /* --- 계정 찾기 --- */
 function renderFdG(){
-  $('fdG').innerHTML = fdGmail
-    ? gLinkedBox(fdGmail,'fdGdel')
-    : gConnectBtn('fdGbtn','구글 계정으로 확인');
-  if($('fdGbtn')) $('fdGbtn').onclick=function(){
-    googleSheet(function(v){ fdGmail=v; renderFdG(); runFind(); });
-  };
-  if($('fdGdel')) $('fdGdel').onclick=function(){
-    fdGmail=''; renderFdG(); $('fdOut').innerHTML=''; $('fdErr').textContent='';
+  if(fdGmail){
+    $('fdG').innerHTML=gLinkedBox(fdGmail,'fdGdel',!!fdTok);
+    $('fdGdel').onclick=function(){
+      fdGmail=''; fdTok=null; renderFdG(); $('fdOut').innerHTML=''; $('fdErr').textContent='';
+    };
+    return;
+  }
+  /* 진짜 구글 로그인 단추. 구글이 본인 확인을 하고 주소를 알려 준다. */
+  $('fdG').innerHTML='<div id="fdGsi" class="gsihost"></div>';
+  var real=gisRender('fdGsi','continue_with',function(p,tok){
+    if(!p||!p.email||p.email_verified===false||!tok){ $('fdErr').textContent='구글에서 주소 확인을 받지 못했습니다'; return; }
+    fdGmail=String(p.email).trim(); fdTok=tok; renderFdG(); runFind();
+  });
+  if(real) return;
+  /* 구글이 확인해 줄 수 없는 상태(인터넷 없음·파일로 열기). 주소를 적어 아이디만 찾는다. */
+  $('fdG').innerHTML=gConnectBtn('fdGbtn','구글 계정 주소로 아이디 찾기')+
+    '<div class="warnbox" style="margin-top:11px"><b>지금은 구글이 본인 확인을 해 줄 수 없습니다.</b><br>'+
+    '인터넷이 안 되거나 파일로 연 경우입니다. 아이디는 찾아 드리지만, '+
+    '<b>비밀번호를 다시 만드는 것은 구글 확인이 될 때만</b> 됩니다.</div>';
+  $('fdGbtn').onclick=function(){
+    googleSheet(function(v){ fdGmail=v; fdTok=null; renderFdG(); runFind(); });
   };
 }
 async function runFind(){
   $('fdErr').textContent='';
   var list=await auth.findByMail(fdGmail);
+  /* 이 기기에 없는 계정은 서버에서 찾는다. 구글이 확인해 준 경우에만 묻는다. */
+  if(fdTok&&accOn()){
+    var sv=await accFindByGoogle(fdTok);
+    if(sv&&!list.some(function(u){ return String(u.id).toLowerCase()===sv.id.toLowerCase(); })) list.push(sv);
+  }
   if(!list.length){
     $('fdOut').innerHTML='<div class="warnbox" style="margin-top:14px"><b>이 구글 계정으로 연결된 아이디가 없습니다.</b><br>'+
       '가입할 때 구글 계정을 연결하지 않았다면 이 방법으로는 찾을 수 없습니다. '+
@@ -4228,13 +5305,18 @@ async function runFind(){
     list.map(function(u){
       return '<div class="fdcard"><div class="who">'+esc(u.name)+'</div>'+
         '<div class="sub3">아이디 · '+esc(u.id)+'</div>'+
-        '<div class="frow"><button class="btn sm" data-rs="'+esc(u.id)+'">비밀번호 재설정</button>'+
+        (u.srv?'<div class="sub3">이 기기에는 없고 서버에 있는 아이디입니다</div>':'')+
+        '<div class="frow">'+(fdTok?'<button class="btn sm" data-rs="'+esc(u.id)+'"'+(u.srv?' data-srv="'+esc(u.name)+'"':'')+'>비밀번호 재설정</button>':'')+
         '<button class="btn sub sm auto" data-li="'+esc(u.id)+'">이 아이디로 로그인</button></div></div>';
-    }).join('');
+    }).join('')+
+    (fdTok?'':'<p class="muted" style="margin-top:10px">구글 확인이 안 된 상태라 비밀번호 재설정은 할 수 없습니다. '+
+      '비밀번호를 기억하면 그 아이디로 로그인해 주세요.</p>');
   Array.prototype.forEach.call($('fdOut').querySelectorAll('[data-rs]'),function(b){
     b.onclick=async function(){
       var us=await auth.users(), u=us[this.dataset.rs];
       rsTarget=this.dataset.rs;
+      rsSrv=u?null:{ id:rsTarget, name:String(this.dataset.srv||rsTarget) };
+      if(!u) u=rsSrv;
       $('rsWho').innerHTML=esc(u.name)+' · 아이디 <b>'+esc(u.id)+'</b>';
       $('rsPw').value=''; $('rsPw2').value=''; $('rsChk').textContent='';
       showGate('reset'); $('rsPw').focus();
@@ -4260,11 +5342,38 @@ $('doReset').onclick=async function(){
     $('rsPw').focus(); return;
   }
   if(pw!==pw2){ $('rsErr').textContent='비밀번호 확인이 다릅니다'; $('rsPw2').focus(); return; }
-  var err=await auth.setPw(rsTarget,pw);
+  /* 구글이 확인해 준 증표가 없으면 여기까지 올 수 없지만, 한 번 더 막는다 */
+  if(!fdTok){ $('rsErr').textContent='구글 확인이 된 뒤에만 비밀번호를 다시 만들 수 있습니다'; return; }
+  var usR=await auth.users(), recR=usR[rsTarget], err;
+  if(!recR){
+    /* 이 기기에는 없고 서버에만 있는 계정 (폰을 잃어버렸고 비밀번호도 잊은 경우) */
+    if(!rsSrv||!accOn()){ $('rsErr').textContent='그런 아이디가 없습니다'; return; }
+    this.disabled=true;
+    var ns=auth.newSalt(), nh=await auth.hash(pw,ns);
+    var sr=await accCall('auth','resetpw',{ idToken:fdTok, id:rsTarget, salt:ns, hash:nh });
+    this.disabled=false;
+    if(!sr.ok){ $('rsErr').textContent=accMsg(sr); return; }
+    var le=await accLoginServer(rsTarget,pw);
+    if(le!==null){ $('rsErr').textContent=le||'비밀번호는 바꿨습니다. 로그인 화면에서 새 비밀번호로 들어와 주세요.'; return; }
+    $('rsPw').value=''; $('rsPw2').value=''; gToken=fdTok; fdTok=null; rsSrv=null;
+    await afterAuth(false); toast('비밀번호를 바꿨습니다');
+    return;
+  }
+  if(recR&&recR.onServer===1&&accOn()){
+    var rsalt=auth.newSalt(), rh=await auth.hash(pw,rsalt), okS=false;
+    if(fdTok){
+      var rd=await accCall('auth','resetpw',{ idToken:fdTok, id:rsTarget, salt:rsalt, hash:rh });
+      okS=!!rd.ok;
+    }
+    /* 서버 것을 못 바꿨으면 '어긋남'으로 적어 둔다. 설정 화면이 그 사실과 푸는 방법을 알려 준다. */
+    err=await auth.update(rsTarget,okS?{salt:rsalt,ph:rh,lph:null,lsalt:null}:{salt:rsalt,ph:rh,lph:null,lsalt:null,onServer:'pw'});
+  }else{
+    err=await auth.setPw(rsTarget,pw);
+  }
   if(err){ $('rsErr').textContent=err; return; }
   var err2=await auth.login(rsTarget,pw);
   if(err2){ $('rsErr').textContent=err2; return; }
-  $('rsPw').value=''; $('rsPw2').value='';
+  $('rsPw').value=''; $('rsPw2').value=''; gToken=fdTok; fdTok=null;
   await enterApp(); toast('비밀번호를 바꿨습니다');
 };
 
@@ -4747,7 +5856,7 @@ function certTips(){
     if(why[n].indexOf(reason)<0) why[n].push(reason);
   }
   /* 적성 상위 분야의 기본 자격증 */
-  if(aptResult){
+  if(aptSc()){
     aptRank(aptResult.sc).slice(0,3).forEach(function(f,ix){
       var d=FINFO[f]; if(!d||!d.cert) return;
       d.cert.forEach(function(n,j){
@@ -4926,7 +6035,7 @@ function postCard(o){
   var fav=favs.indexOf(o.id)>-1;
   var lack=lackCerts(o);
   var fit='';
-  /* 사람인에서 받은 공고는 자격 조건을 알 수 없다. 그걸 '자격증 없어도 지원'
+  /* 밖에서 받은 실제 공고는 자격 조건을 알 수 없다. 그걸 '자격증 없어도 지원'
      이라고 쓰면 친구가 잘못 믿고 지원한다. 모른다고 그대로 말한다. */
   if(o.certUnknown) fit='<span class="badge">자격 조건은 공고에서 확인</span>';
   else if(!o.req.length) fit='<span class="badge v">자격증 없어도 지원</span>';
@@ -4941,23 +6050,26 @@ function postCard(o){
       '<button class="star'+(fav?' on':'')+'" data-fav="'+esc(o.id)+'" '+
       'aria-pressed="'+(fav?'true':'false')+'" aria-label="즐겨찾기">'+STAR+'</button></div>'+
     '<div class="pmeta">'+
-      (o.real===2?'<span class="badge" style="background:var(--blue);color:#fff">사람인 실시간</span>'
+      (o.real===2?(liveJobs.some(function(x){ return x.id===o.id; })
+          ?'<span class="badge" style="background:var(--blue);color:#fff">'+esc(o.src||'실제 공고')+' 실시간</span>'
+          /* 별표해서 저장해 둔 것만 있고 방금 받은 목록에는 없다. 방금 것처럼 보이면 안 된다. */
+          :'<span class="badge" style="background:var(--blue-bg);color:var(--blue-p)">'+esc(o.src||'실제 공고')+' · 저장해 둔 공고</span>')
         :(o.real?'<span class="badge v">공개 공고 기반</span>':'<span class="badge">예시</span>'))+
       '<span class="badge md">'+esc(o.cat)+'</span>'+
       '<span class="badge">'+esc(o.size)+'</span>'+
-      '<span class="badge">'+esc(o.edu)+' 이상</span>'+
+      '<span class="badge">'+(o.eduText?esc(o.eduText):esc(o.edu)+' 이상')+'</span>'+
       '<span class="badge">'+esc(o.emp)+'</span>'+fit+'</div>'+
     '<div class="pdate">접수 '+shortd(o.open)+' ~ '+shortd(o.close)+'</div>'+
     '<div class="pbits">'+
       (o.req.length?'<b>필수</b> '+esc(o.req.join(', '))+'<br>':'')+
       (o.pre.length?'<b>우대</b> '+esc(o.pre.join(', '))+'<br>':'')+
-      '<b>급여</b> '+esc(o.pay)+'</div>'+
+      '<b>급여</b> '+esc(o.pay||'공고에서 확인')+'</div>'+
     (o.note?'<div class="pbits">'+esc(o.note)+'</div>':'')+
     (o.locFull?'<div class="pdate">근무지 · '+esc(o.locFull)+
         (o.exp?' · '+esc(o.exp):'')+'</div>':'')+
     (o.always?'<div class="pdate">상시 채용 · 마감일이 정해져 있지 않습니다</div>':'')+
-    (o.url?'<a class="btn sub sm" style="margin-top:10px;text-decoration:none" '+
-        'href="'+esc(o.url)+'" target="_blank" rel="noopener">사람인에서 공고 보기</a>':'')+
+    (safeUrl(o.url)?'<a class="btn sub sm" style="margin-top:10px;text-decoration:none" '+
+        'href="'+esc(safeUrl(o.url))+'" target="_blank" rel="noopener noreferrer">'+esc(o.src||'원문')+'에서 공고 보기</a>':'')+
     (o.src?'<div class="pdate">출처 · '+esc(o.src)+'</div>':'')+
     '</div>';
 }
@@ -4975,7 +6087,9 @@ function toggleFav(id){
     if(src&&!savedLive.some(function(o){ return o.id===id; })) savedLive.push(src);
   }
   saveFavs();
-  Array.prototype.forEach.call(document.querySelectorAll('[data-fav="'+id+'"]'),function(b){
+  /* 아이디를 찾는 글에 그대로 끼워 넣지 않는다. 따옴표가 든 아이디면 찾는 글이 깨진다. */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-fav]'),function(b){
+    if(b.getAttribute('data-fav')!==String(id)) return;
     b.classList.toggle('on',add); b.setAttribute('aria-pressed',add?'true':'false');
   });
   $('fvcnt').textContent=favs.length?favs.length+'개':'';
@@ -5001,6 +6115,7 @@ Array.prototype.forEach.call($('jobsub').querySelectorAll('.sbt'),function(b){
   b.onclick=function(){ jobSub(this.dataset.v); };
 });
 function renderJobView(){
+  liveAuto();
   if(jview==='cal') renderPCal();
   else if(jview==='all'){ renderFilters(); renderAll(); }
   else if(jview==='fav') renderFav();
@@ -5095,7 +6210,7 @@ function renderFilters(){
     }).join('');
     Array.prototype.forEach.call($(id).querySelectorAll('.fchip'),function(b){
       b.onclick=function(){
-        flt[id.slice(2)]=this.dataset.v; renderFilters(); renderAll();
+        flt[id.slice(2)]=this.dataset.v; liveShow=30; renderFilters(); renderAll();
       };
     });
   }
@@ -5128,11 +6243,14 @@ function allPosts(){
 }
 function filtered(){
   return allPosts().filter(function(o){
-    if(flt.reg!=='전체' && o.reg!==flt.reg && o.reg!=='전국') return false;
+    /* 근무지가 여러 곳이면 그중 하나만 맞아도 보여 준다 */
+    if(flt.reg!=='전체' && o.reg!==flt.reg && o.reg!=='전국' &&
+       !(o.regs&&(o.regs.indexOf(flt.reg)>-1||o.regs.indexOf('전국')>-1))) return false;
     if(flt.cat!=='전체' && o.cat!==flt.cat) return false;
     if(flt.edu==='고졸 가능' && o.edu!=='고졸') return false;
     if(flt.edu==='전문대졸 이상' && o.edu!=='전문대졸') return false;
-    if(flt.emp!=='전체' && o.emp!==flt.emp) return false;
+    /* 공공기관은 기간을 정해 뽑는 자리를 '비정규직'이라고 적는다. 계약직 필터에 같이 보여 준다. */
+    if(flt.emp!=='전체' && o.emp!==flt.emp && !(flt.emp==='계약직'&&/비정규직|기간제|계약직/.test(o.emp||''))) return false;
     if(flt.only.indexOf('접수 중')>-1 && !isOpen(o)) return false;
     if(flt.only.indexOf('마감 7일 이내')>-1){
       var n=ddays(o.close); if(n<0||n>7) return false;
@@ -5167,17 +6285,24 @@ function renderAll(){
   var live=L.filter(function(o){ return o.real===2; });
   var samp=L.filter(function(o){ return o.real!==2; });
   var body='';
+  /* 실제 공고는 수백 건일 수 있다. 한 번에 다 그리면 폰이 버벅이므로 30건씩 보여 준다. */
+  var shown=live.slice(0,liveShow), rest=live.length-shown.length;
+  var more=rest>0?'<button class="btn sub" id="lvMore" style="margin:2px 0 14px">실제 공고 더 보기 (남은 '+rest+'건)</button>':'';
   if(live.length&&samp.length){
-    body='<div class="setsec" style="margin-top:2px">사람인 실시간 공고 '+live.length+'건</div>'+
-         live.map(postCard).join('')+
+    body='<div class="setsec" style="margin-top:2px">실제 공고 '+live.length+'건</div>'+
+         shown.map(postCard).join('')+more+
          '<div class="setsec">예시 공고 '+samp.length+'건</div>'+
          samp.map(postCard).join('');
+  }else if(live.length){
+    body=shown.map(postCard).join('')+more;
   }else{
     body=L.map(postCard).join('');
   }
   $('alist').innerHTML=head+body;
   bindStars('alist'); bindLive();
+  if($('lvMore')) $('lvMore').onclick=function(){ liveShow+=30; renderAll(); };
 }
+var liveShow=30;
 
 /* 실시간 공고 상태 줄. 지금 뭘 보고 있는지 분명히 알려준다. */
 function liveBar(){
@@ -5185,18 +6310,30 @@ function liveBar(){
      눌러도 아무 일이 없는 버튼은 고장으로 보인다. */
   if(!CONFIG.JOBS_LIVE) return '';
   if(liveState==='loading')
-    return '<div class="gnote" style="margin-bottom:12px">사람인에서 공고를 불러오는 중입니다…</div>';
+    return '<div class="gnote" style="margin-bottom:12px">실제 공고를 불러오는 중입니다…'+
+      (liveJobs.length?' 아래는 조금 전에 받은 것입니다.':'')+'</div>';
 
   if(liveState==='ok'){
+    /* 어디서 몇 건을, 언제 받은 것인지 그대로 적는다. '실시간'이라고만 쓰면
+       한 시간 전에 받아 둔 것도 방금 것처럼 보인다. */
+    var okS=liveSources.filter(function(x){ return x.ok; }), badS=liveSources.filter(function(x){ return !x.ok; });
+    var when='';
+    okS.forEach(function(x){ if(x.at&&(!when||x.at<when)) when=x.at; });
     return '<div class="gnote" style="margin-bottom:12px">'+
-      '<b>사람인 공고 '+liveJobs.length+'건을 불러왔습니다.</b> '+
-      '"사람인 실시간" 표시가 붙은 카드가 실제 공고입니다. 나머지는 예시입니다.'+
+      '<b>실제 공고 '+liveJobs.length+'건을 불러왔습니다.</b> '+
+      (okS.length?okS.map(function(x){ return esc(x.name)+' '+x.count+'건'; }).join(' · ')+'. ':'')+
+      (fmtAt(when)?esc(fmtAt(when))+'에 받은 내용입니다. ':'')+
+      '파란 "실시간" 표시가 붙은 카드가 실제 공고이고, 나머지는 예시입니다. '+
+      '마감일과 조건은 바뀔 수 있으니 지원 전에 공고 원문을 꼭 확인하세요.'+
+      (badS.length?'<div style="margin-top:8px;color:var(--orange-ink2)">'+badS.map(function(x){
+        return esc(x.name)+'에서는 받지 못했습니다'+(x.error?' — '+esc(x.error):''); }).join('<br>')+'</div>':'')+
       '<div style="margin-top:10px"><button class="mini" id="lvAgain">다시 불러오기</button></div></div>';
   }
-  if(liveState==='nokey'){
+  /* 서버 주소가 없으면 눌러도 받아 올 곳이 없다. 버튼을 보여주지 않고 사실대로 적는다. */
+  if(liveState==='nokey'||!serverUrl()){
     return '<div class="gnote" style="margin-bottom:12px">'+
-      '<b>지금 보이는 공고는 모두 예시입니다.</b> 사람인 연결을 켜면 실제 공고가 함께 나옵니다. '+
-      '(만든 사람이 사람인 키를 넣어야 켜집니다)</div>';
+      '<b>지금 보이는 공고는 모두 예시입니다.</b> 실제 공고는 아직 연결되지 않았습니다. '+
+      '(만든 사람이 서버에 공고 키를 넣으면 실제 공고가 함께 나옵니다)</div>';
   }
   if(liveState==='fail'){
     return '<div class="warnbox" style="margin-bottom:12px">'+
@@ -5205,8 +6342,9 @@ function liveBar(){
   }
   /* 아직 안 불러온 상태 */
   return '<div class="gnote" style="margin-bottom:12px">'+
-    '<b>실제 채용공고를 함께 볼 수 있습니다.</b> 내 관심 분야와 자격증으로 사람인에서 찾아옵니다.'+
-    '<div style="margin-top:10px"><button class="mini" id="lvGo">사람인 공고 불러오기 →</button></div></div>';
+    '<b>실제 채용공고를 함께 볼 수 있습니다.</b> 공공기관 고졸 채용과, 내 관심 분야로 찾은 공고를 불러옵니다. '+
+    '관심 분야 낱말만 검색어로 쓰이고 아이디는 보내지 않습니다.'+
+    '<div style="margin-top:10px"><button class="mini" id="lvGo">실제 공고 불러오기 →</button></div></div>';
 }
 function bindLive(){
   var go=$('lvGo')||$('lvAgain');
@@ -5214,15 +6352,23 @@ function bindLive(){
 }
 async function loadLive(){
   if(liveState==='loading') return;
-  liveState='loading'; renderAll();
+  liveState='loading'; if(page==='job'&&jview==='all') renderAll();
   try{
     var got=await fetchJobs(jobKeywords(),30);
     if(got.length){ liveJobs=got; liveState='ok'; liveAt=Date.now(); }
-    else if(liveState==='loading'){ liveState='fail'; liveMsg='조건에 맞는 공고가 없었습니다'; }
+    else if(liveState==='loading'){ liveState='fail'; liveMsg='지금 접수 중인 공고를 찾지 못했습니다'; }
   }catch(e){
     liveState='fail'; liveMsg='인터넷 연결을 확인해 주세요';
   }
-  renderAll();
+  /* 달력·즐겨찾기 화면도 방금 받은 공고로 다시 그린다 */
+  if(page==='job') renderJobView();
+}
+/* 기업 탭을 열 때 저절로 받아 온다. 받은 지 30분이 넘었으면 다시 받는다.
+   실패했을 때는 저절로 다시 부르지 않는다 — 버튼을 눌러야 다시 시도한다. */
+var LIVE_FRESH=30*60000;
+function liveAuto(){
+  if(!CONFIG.JOBS_LIVE||!serverUrl()) return;
+  if(liveState==='idle'||(liveState==='ok'&&Date.now()-liveAt>LIVE_FRESH)) loadLive();
 }
 $('freset').onclick=function(){
   flt={reg:'전체',cat:'전체',edu:'전체',emp:'전체',only:[],sort:'close'};
@@ -5308,6 +6454,14 @@ async function onGoogleAuth(prof,token){
   var mail=String(prof.email).trim();
   var found=await auth.findByMail(mail);
   if(found.length){
+    /* ★ 구글이 확인해 준 것(token)이 없으면 절대 로그인시키지 않는다.
+       인터넷이 안 되거나 파일로 열었을 때는 주소를 손으로 적는 창이 뜨는데, 전에는
+       거기에 남의 주소를 적기만 해도 그 사람 아이디로 들어가졌다(구글로 가입한 계정). */
+    if(!token||prof.email_verified===false){
+      showGate('login'); listIds(); $('liId').value=found[0].id;
+      $('liErr').textContent='지금은 구글이 본인 확인을 해 줄 수 없습니다. 비밀번호로 로그인해 주세요';
+      $('liPw').focus(); return;
+    }
     var err=await auth.login(found[0].id,'');
     if(err&&!found[0].viaGoogle){
       showGate('login'); $('liId').value=found[0].id;
@@ -5345,16 +6499,24 @@ var gToken=null;
 var CONSENT_YES=[
   ['활동 기록','언제 무엇을 했는지 쓴 문장 전부'],
   ['할 일 · 자격증','준비 중인 자격증과 단계, 캘린더에 넣은 할 일'],
-  ['적성 검사 결과','6개 분야 점수와 상위 분야'],
+  ['적성 결과','기록에서 읽어낸 갈래와 근거가 된 기록'],
   ['관심 공고','즐겨찾기한 공고와 관심 분야'],
   ['사용 흔적','어떤 화면을 열었는지, 기록이 몇 건인지'],
-  ['계정','이름 · 아이디 · 연결한 구글 이메일'],
+  ['계정','이름 · 아이디 · 연결한 구글 이메일 · 로그인 확인용 값(비밀번호를 기기에서 섞은 것)'],
   ['기기','브라우저 종류와 화면 크기']
 ];
 var CONSENT_NO=[
-  ['비밀번호','보내지 않습니다. 이 기기에도 해시로만 있습니다'],
+  ['비밀번호 원문','어디로도 보내지 않습니다. 이 기기에도 섞은 값으로만 있습니다'],
   ['내신 등급 · 학력','애초에 저장하지 않습니다'],
-  ['자소서 초안 · 면접 답변','저장하지 않으므로 보낼 것도 없습니다']
+  ['자소서 초안 · 면접 답변','만든 글은 저장하지 않습니다']
+];
+
+/* 저장과 전송은 다른 이야기다. 위 목록은 '서버에 쌓이는 것'을 말하는데,
+   AI 는 누를 때마다 그 순간 내용이 구글로 나간다. 한데 섞어 적으면
+   "저장 안 하니까 아무 데도 안 가는구나"로 읽힌다. 따로 적는다. */
+var CONSENT_AI=[
+  ['AI를 누를 때만','자소서·면접·적성을 누르는 그 순간에만 기록이 구글 AI로 갑니다'],
+  ['안 누르면','아무것도 나가지 않습니다. AI 기능을 안 써도 앱은 그대로 돌아갑니다']
 ];
 function renderConsent(){
   var u=auth.user||{};
@@ -5368,6 +6530,10 @@ function renderConsent(){
     CONSENT_NO.map(function(x){
       return '<div class="csrow n"><i>✕</i><div><b>'+x[0]+'</b> — '+x[1]+'</div></div>';
     }).join('')+
+    '<label class="lb">AI 기능은 따로입니다</label>'+
+    CONSENT_AI.map(function(x){
+      return '<div class="csrow y"><i>AI</i><div><b>'+x[0]+'</b> — '+x[1]+'</div></div>';
+    }).join('')+
     (liveCollect()?'<div class="gnote" style="margin-top:14px"><b>보내는 방법.</b> '+
       esc(collectHow())+'으로 하루에 한 번, 그리고 피드백을 보낼 때 전송됩니다. '+
       '앱을 열 때마다 보내지는 않습니다.</div>'
@@ -5376,10 +6542,98 @@ function renderConsent(){
       '설정에서 <b>제출 꾸러미 만들기</b>로 파일을 만들어 카톡으로 보내주시면 됩니다.</div>');
   $('csYes').onclick=async function(){ await setConsent(true); };
   $('csNo').onclick=async function(){ await setConsent(false); };
+  if($('csPriv')) $('csPriv').onclick=openPrivacy;
 }
+/* =================== 개인정보 처리방침 ===================
+   방침이 바뀌면 이 날짜를 올린다. 올리면 이미 동의한 사람에게도 다시 묻는다.
+   동의는 '한 번 받고 끝'이 아니라 '무엇에 동의했는지가 남아 있어야' 하는 것이라,
+   동의한 시점의 판 번호를 같이 저장한다. */
+var PRIVACY_VER='2026-11-28';
+
+/* 서버가 연결돼 있지 않으면 바깥으로 나가는 것이 아예 없다.
+   그때는 '전송'을 전제로 한 문장을 띄우면 거짓말이 된다. 화면 문구는
+   그때그때의 사실을 적는다. */
+function privacySends(){ return !!liveCollect()||(typeof accMine==='function'&&accMine()); }
+
+function privacyHtml(){
+  var live=privacySends();
+  function sec(t,b){
+    return '<div class="dbox d1" style="margin-top:12px"><div class="dh">'+t+'</div>'+
+           '<div class="dd" style="line-height:1.65">'+b+'</div></div>';
+  }
+  return (live
+      ? '<div class="betabox"><b>지금 이 앱은 기록을 서버로 보낼 수 있습니다.</b> 베타 참여에 동의했거나, '+
+        '선생님께 공개를 켰거나, 같이 쓰는 컴퓨터로 표시한 경우에만 보냅니다.</div>'
+      : '<div class="dbox d1" style="margin-top:0"><div class="dh">지금은 아무것도 밖으로 나가지 않습니다</div>'+
+        '<div class="dd" style="line-height:1.65">서버가 연결되어 있지 않아, 적은 내용은 이 기기 안에만 저장됩니다. '+
+        '서버가 연결되면 이 화면이 바뀌고 동의를 다시 여쭙니다.</div></div>')
+    + sec('무엇을 모으나요',
+        '<b>계정</b> — 아이디, 이름(별명으로 적어도 됩니다). 구글로 로그인하면 구글 계정 주소.<br>'+
+        '<b>기록</b> — 활동 기록, 할 일, 취득·준비 중인 자격증.<br>'+
+        '<b>선생님과 연결했다면</b> — 내가 넣은 학교코드와 반.<br>'+
+        '<b>기기</b> — 화면 크기, 브라우저 종류. 어디서 화면이 깨지는지 찾는 데만 씁니다.<br><br>'+
+        '<b>모으지 않는 것</b> — 비밀번호 원문, 주민등록번호, 전화번호, 주소, 내신 등급, '+
+        '자소서 본문, 면접 답변. 내신은 추천 계산에만 쓰고 저장하지 않습니다.')
+    + sec('무엇에 쓰나요',
+        '아이디가 겹치지 않게 확인하고, 기기를 바꿔도 기록을 되찾게 하고, '+
+        '앱에서 무엇이 불편한지 찾아 고치는 데 씁니다. 광고에 쓰지 않고 팔지 않습니다.')
+    + sec('얼마나 보관하나요',
+        '계정을 지울 때까지 보관합니다.<br>'+
+        '설정 → <b>기록 전체 삭제</b>를 누르면 이 기기의 기록과 서버에 보관된 내 기록이 지워집니다.<br>'+
+        '설정 → <b>계정 삭제</b>를 누르면 서버의 계정, 보관된 기록, 선생님이 남긴 말까지 지워집니다.<br>'+
+        '베타 참여로 이미 보낸 기록은 연구 자료에 따로 남습니다. 그것은 만든 사람에게 말하면 지웁니다.<br>'+
+        '졸업하거나 더 쓰지 않게 되면 계정을 지워주세요.')
+    + sec('누가 보나요',
+        '만든 사람(정현욱)이 봅니다.<br>'+
+        '<b>선생님</b>은 학생이 <b>직접 \'선생님께 공개\'를 켠 경우에만</b> 봅니다. 기본값은 꺼짐이고, '+
+        '끄면 그 즉시 안 보입니다. 공개를 켜도 개별 기록에 숨김 표시를 한 것은 빠지고, '+
+        '자소서 본문은 선생님에게 아예 가지 않습니다.<br>'+
+        '그 밖의 누구에게도 주지 않습니다.')
+    + sec('AI 기능을 쓸 때 — 이때는 내용이 밖으로 나갑니다',
+        '<b>자소서 초안, 면접 질문, 진로 계획, 적성 읽기</b>를 누르는 순간에만, '+
+        '그 기능에 필요한 내용이 <b>구글 AI(Gemini)로 전송</b>됩니다.<br><br>'+
+        '<b>무엇이 가나</b> — 자소서는 내가 고른 기록, 적성 읽기는 최근 기록 최대 60건입니다. '+
+        '기록에 사람 이름·학교·회사 이야기를 적었다면 그것도 같이 갑니다.<br>'+
+        '<b>무엇이 안 가나</b> — 비밀번호, 아이디, 이메일, 내신 등급은 구글 AI로 보내지 않습니다.<br>'+
+        '서버에 계정을 올린 사람은 하루 사용 횟수를 사람별로 세기 위해, 아이디와 로그인 확인용 값이 '+
+        '<b>우리 서버까지만</b> 갑니다. 구글 AI로는 넘어가지 않습니다.<br>'+
+        '<b>누르지 않으면 아무것도 안 갑니다.</b> AI 기능을 안 쓰면 기록은 밖으로 나가지 않습니다.<br><br>'+
+        '보낸 내용을 구글이 어떻게 다루는지는 구글 약관을 따릅니다. 무료로 쓰는 등급은 '+
+        '유료와 조건이 다를 수 있으니, <b>남에게 보이면 곤란한 내용은 기록에 적지 마세요.</b><br>'+
+        'AI가 만든 글은 앱에 저장하지 않습니다.')
+    + sec('같이 쓰는 컴퓨터로 표시했을 때',
+        '학교 컴퓨터처럼 여럿이 쓰는 기기에서 <b>같이 쓰는 컴퓨터</b>를 고르면, 거기서 쓴 기록을 '+
+        '서버에 보관하고 로그아웃할 때 그 컴퓨터에서 지웁니다. 베타 참여나 선생님 공개와는 별개이고, '+
+        '공개를 켜지 않았으면 선생님께는 보이지 않습니다.')
+    + sec('실제 채용공고를 불러올 때',
+        '기업 탭을 열면 내 관심 분야 낱말이 검색어로 서버를 거쳐 공고 사이트에 전달됩니다. '+
+        '아이디와 기록은 보내지 않습니다.')
+    + sec('어디에 보관하나요',
+        '구글 스프레드시트와 구글 Apps Script를 씁니다. 구글이 운영하는 서버이고 '+
+        '<b>한국 밖에 있을 수 있습니다</b>. 무료로 쓸 수 있어서 선택했습니다.<br>'+
+        '비밀번호는 원문이 기기 밖으로 나가지 않습니다. 기기 안에서 21만 번 섞은 값만 올라가고, '+
+        '서버는 그 값을 한 번 더 섞어서 보관합니다.')
+    + sec('안 해도 되나요',
+        '<b>됩니다.</b> 동의하지 않아도 앱의 모든 기능을 그대로 씁니다. 불이익이 없습니다.<br>'+
+        '동의한 뒤에도 설정 → 베타 테스트에서 끄면 그다음부터 보내지 않습니다.')
+    + sec('나이',
+        '<b>만 14세 이상</b>만 쓸 수 있습니다. 만 14세 미만은 보호자 동의가 따로 필요해서 '+
+        '지금은 받지 않고 있습니다.')
+    + sec('고치고 싶거나 지우고 싶으면',
+        '설정에서 직접 내보내고 지울 수 있습니다. 서버에 올라간 것은 '+
+        '<b>hyunuk090915@gmail.com</b> 으로 말씀해 주시면 지웁니다.')
+    + '<p class="muted" style="margin-top:14px">방침 판: '+PRIVACY_VER+
+      ' · 만든 사람 정현욱 · 문의 hyunuk090915@gmail.com</p>';
+}
+
+function openPrivacy(){ openSheet('개인정보 처리방침', privacyHtml()); }
+
 async function setConsent(yes){
   betaOK=yes;
   await store.set(auth.key('beta'),yes?'1':'0');
+  /* 어느 판의 방침에 동의했는지를 같이 남긴다. 방침을 고치면 다시 여쭙는다. */
+  await store.set(auth.key('privVer'),PRIVACY_VER);
+  await store.set(auth.key('privAt'),new Date().toISOString());
   if(yes&&!betaAt){
     betaAt=new Date().toISOString();
     await store.set(auth.key('betaAt'),betaAt);
@@ -5392,7 +6646,9 @@ async function setConsent(yes){
 /* 가입·로그인 직후 흐름. 동의를 아직 정하지 않았으면 동의 화면을 먼저 보여준다. */
 async function afterAuth(isNew){
   var c=await store.get(auth.key('beta'));
-  if(c==='1'||c==='0'){ betaOK=(c==='1'); await enterApp(); return; }
+  var v=await store.get(auth.key('privVer'));
+  /* 방침이 바뀌었으면 예전 동의를 그대로 쓰지 않고 다시 여쭙는다 */
+  if((c==='1'||c==='0')&&v===PRIVACY_VER){ betaOK=(c==='1'); await enterApp(); return; }
   hideGate.__skip=1;
   $('gate').hidden=false;
   showGate('consent');
@@ -5417,11 +6673,13 @@ var IN_APPS=[['KAKAOTALK','카카오톡'],['Instagram','인스타그램'],['FBAN
 async function checkStore(){
   var k='worklog:__probe', v='p'+Date.now();
   try{
-    await store.set(k,v);
+    var wrote=await store.set(k,v);
     var r=await store.get(k);
-    storeOK=(r===v);
+    storeOK=(wrote===true&&r===v);
   }catch(e){ storeOK=false; }
-  try{ localStorage.removeItem(k); }catch(e){}
+  await store.del(k);
+  /* 점검용으로 쓴 흔적 때문에 경고가 뜨면 안 되므로 되돌린다 */
+  saveFails=0; saveFailWhy=''; saveFailKey='';
   var ua=navigator.userAgent||'';
   for(var i=0;i<IN_APPS.length;i++){
     if(ua.indexOf(IN_APPS[i][0])>-1){ inApp=true; inAppName=IN_APPS[i][1]; break; }
@@ -5515,7 +6773,7 @@ function betaSummary(kind,note){
     '기록 '+entries.length, '할일 '+todos.length,
     '자격증 취득'+myCerts.length+'/준비'+certGoals.length,
     '즐겨찾기 '+favs.length];
-  if(aptResult) bits.push('적성 '+aptRank(aptResult.sc)[0]);
+  if(aptSc()) bits.push('적성 '+aptRank(aptSc())[0]);
   bits.push(storeOK?'저장OK':'저장막힘');
   if(inApp) bits.push(inAppName+' 인앱');
   if(note&&note.body) bits.push('['+(note.type||'의견')+'] '+String(note.body).slice(0,120));
@@ -5638,6 +6896,10 @@ function whatWeSend(){
     CONSENT_NO.map(function(x){
       return '<div class="csrow n"><i>✕</i><div><b>'+x[0]+'</b> — '+x[1]+'</div></div>';
     }).join('')+
+    '<label class="lb">AI 기능은 따로입니다</label>'+
+    CONSENT_AI.map(function(x){
+      return '<div class="csrow y"><i>AI</i><div><b>'+x[0]+'</b> — '+x[1]+'</div></div>';
+    }).join('')+
     '<div class="gnote"><b>보내는 시점.</b> 동의한 뒤 하루에 한 번, 그리고 피드백을 보낼 때 '+
     '전송됩니다. 앱을 열 때마다 보내지는 않습니다.<br><br>'+
     '<b>도착 확인.</b> 이 방식은 앱이 응답을 읽을 수 없어서, 보냈는지만 알고 도착했는지는 '+
@@ -5669,8 +6931,8 @@ $('impFile').onchange=function(){
     if(!known){
       toast('작업일지에서 내보낸 JSON 파일이 아닙니다'); return;
     }
-    if(!arr(o.entries)) o.entries=[];
-    importSheet(o,f.name);
+    /* 파일 내용을 그대로 쓰지 않고 한 번 거른다. 모양이 맞지 않는 것은 빠진다. */
+    importSheet(cleanBackup(o),f.name);
   };
   fr.onerror=function(){ toast('파일을 읽지 못했습니다'); };
   fr.readAsText(f);
@@ -5688,6 +6950,9 @@ function importSheet(o,fname){
     '<div class="ditem"><span>준비 중 자격증</span><b>'+g+'개</b></div>'+
     '<div class="ditem"><span>즐겨찾기 공고</span><b>'+fv+'건</b></div>'+
     '<div class="ditem"><span>적성 검사 결과</span><b>'+(ap?'있음':'없음')+'</b></div></div>'+
+    (o.dropped?'<div class="warnbox"><b>'+(+o.dropped)+'건은 뺐습니다.</b><br>'+
+      '아이디나 날짜의 모양이 이 앱이 만든 것과 달라서 불러오지 않습니다. '+
+      '작업일지에서 내보낸 파일이 맞는지 확인해 주세요.</div>':'')+
     '<div class="dbox d2"><div class="dh">어떻게 넣을까요</div>'+
     '<div class="dd"><b>합치기</b>는 지금 있는 것을 그대로 두고 없는 것만 더합니다. '+
     '같은 기록이 두 번 들어가지 않습니다.<br>'+
@@ -5707,6 +6972,7 @@ function importSheet(o,fname){
   $('imNo').onclick=closeSheet;
 }
 async function doImport(o,over){
+  o=cleanBackup(o||{});
   function uniq(a){ var r=[]; (a||[]).forEach(function(x){ if(r.indexOf(x)<0) r.push(x); }); return r; }
   if(over){
     entries=(o.entries||[]).slice();
@@ -5863,17 +7129,17 @@ async function renderSet(){
   /* --- 계정 보안 --- */
   if(!g){
     h+='<div class="setsec">계정 보안</div><div class="card">'+
-      (u.ph?'':'<div class="warnbox"><b>이 계정에는 비밀번호가 없습니다.</b><br>'+
+      (auth.hasPw(u)?'':'<div class="warnbox"><b>이 계정에는 비밀번호가 없습니다.</b><br>'+
         '비밀번호 기능이 생기기 전에 만든 아이디예요. 지금 정해 두면 다른 사람이 '+
         '이 브라우저에서 마음대로 들어올 수 없습니다.</div>')+
       (u.gmail?'':'<div class="warnbox"><b>구글 계정이 연결되어 있지 않습니다.</b><br>'+
         '연결해 두지 않으면 아이디나 비밀번호를 잊었을 때 되찾을 방법이 없습니다.</div>')+
       '<div class="prow"><span class="pk">비밀번호</span><span class="pv">'+
-        (u.ph?(String(u.ph).indexOf('pbkdf2$')===0?'설정됨 · PBKDF2 21만회':'설정됨 · 옛 방식(로그인하면 자동 강화)'):'없음')+'</span></div>'+
+        (auth.hasPw(u)?((u.lph||String(u.ph).indexOf('pbkdf2$')===0)?'설정됨 · PBKDF2 21만회':'설정됨 · 옛 방식(로그인하면 자동 강화)'):'없음')+'</span></div>'+
       '<div class="prow"><span class="pk">구글 계정</span><span class="pv">'+
         (u.gmail?esc(u.gmail):'연결 안 함')+'</span></div>'+
       '<div class="gbtns" style="margin-top:16px">'+
-      '<button class="btn sub" id="stPw">'+(u.ph?'비밀번호 바꾸기':'비밀번호 정하기')+'</button></div>'+
+      '<button class="btn sub" id="stPw">'+(auth.hasPw(u)?'비밀번호 바꾸기':'비밀번호 정하기')+'</button></div>'+
       '<div id="stPwBox"></div>'+
       '<label class="lb">구글 계정 '+(u.gmail?'변경':'연결')+'</label>'+
       '<div id="stG"></div>'+
@@ -5884,6 +7150,9 @@ async function renderSet(){
   }
 
   /* --- 저장 설정 --- */
+  /* 선생님과 연결 — 설정 아래쪽에 두면 학생이 못 찾는다. 계정 바로 아래에 둔다. */
+  h+=accSetHtml();
+
   h+='<div class="setsec">이 앱이 저장하는 것</div><div class="card">'+
     box('d1','항상 저장하는 것','이 앱의 본체입니다. 내가 쓴 기록이 없으면 자소서도 면접 준비도 안 됩니다.')+
       item('활동 기록 '+entries.length+'개',fmtSize(e))+
@@ -5901,13 +7170,13 @@ async function renderSet(){
       swRow('favs','즐겨찾기한 공고','별표한 채용공고가 앱을 닫아도 남아요',
         prefs.favs?(favs.length+'개 · '+fmtSize(fv)):'저장 안 함')+
       swRow('apt','적성 검사 결과','다시 풀지 않아도 결과를 또 볼 수 있어요',
-        prefs.apt?(aptResult?aptResult.at+' · '+fmtSize(ap):'아직 없음'):'저장 안 함')+
+        prefs.apt?(aptResult?esc(aptResult.at)+' · '+fmtSize(ap):'아직 없음'):'저장 안 함')+
       '<div class="swfix"><div class="st2"><b>이름 · 아이디</b>'+
       '<span>로그인에 꼭 필요해서 끌 수 없어요</span></div>'+
       '<span class="lock">'+(g?'없음':'저장 중')+'</span></div>'+
       '<div class="swfix"><div class="st2"><b>비밀번호</b>'+
       '<span>원문이 아니라 PBKDF2 해시로만 저장해요</span></div>'+
-      '<span class="lock">'+(g?'없음':(u.ph?'해시만 저장':'아직 없음'))+'</span></div>'+
+      '<span class="lock">'+(g?'없음':(auth.hasPw(u)?'해시만 저장':'아직 없음'))+'</span></div>'+
       '<div class="swfix"><div class="st2"><b>구글 계정</b>'+
       '<span>아이디를 잊었을 때 찾는 데만 써요</span></div>'+
       '<span class="lock">'+(g?'없음':(u.gmail?'연결됨':'연결 안 함'))+'</span></div>'+
@@ -6011,7 +7280,8 @@ async function renderSet(){
     '<button class="btn sub" id="stFb">피드백 보내기</button>'+
     (betaOK&&liveCollect()?'<button class="btn sub" id="stNow">지금 데이터 보내기</button>':'')+
     '<button class="btn sub" id="stBundle">제출 꾸러미 만들기</button>'+
-    '<button class="txtb" id="stWhat" style="align-self:center">무엇을 보내는지 보기 →</button></div>'+
+    '<button class="txtb" id="stWhat" style="align-self:center">무엇을 보내는지 보기 →</button>'+
+    '<button class="txtb" id="stPriv" style="align-self:center">개인정보 처리방침 →</button></div>'+
     '<p class="muted" style="margin-top:11px">피드백은 기기·브라우저 정보와 함께 복사됩니다. '+
     '베타 참여를 켜 두면 기록도 함께 전송됩니다. 비밀번호와 내신 등급은 어느 쪽에도 담기지 않습니다.</p>'+
     '</div>';
@@ -6020,39 +7290,66 @@ async function renderSet(){
   h+='<div class="setsec">계정</div><div class="card">'+
     '<div class="gbtns" style="margin-top:0"><button class="btn sub" id="stOut">로그아웃</button>'+
     '<div id="stWipeBox"><button class="txtb" id="stWipe" style="width:100%;margin-top:2px">'+
-    '기록 전체 삭제</button></div></div></div>';
+    '기록 전체 삭제</button></div>'+
+    (g?'':'<div id="stLeaveBox"><button class="txtb" id="stLeave" style="width:100%">계정 삭제</button></div>')+
+    '</div></div>';
 
   /* --- 앱 정보 --- */
   h+='<div class="setsec">앱 정보</div><div class="card">'+
     '<div class="prow"><span class="pk">이름</span><span class="pv">작업일지 (Worklog)</span></div>'+
     '<div class="prow"><span class="pk">버전</span><span class="pv">시연용 프로토타입</span></div>'+
-    '<div class="prow"><span class="pk">저장 위치</span><span class="pv">이 브라우저 안에만</span></div>'+
-    '<div class="prow"><span class="pk">서버 전송</span><span class="pv">없음</span></div>'+
+    '<div class="prow"><span class="pk">저장 위치</span><span class="pv">'+
+      (accMine()?'이 브라우저 + 서버<br>(계정, 올린 기록)':'이 브라우저 안에만')+'</span></div>'+
+    '<div class="prow"><span class="pk">서버 전송</span><span class="pv">'+
+      (privacySends()?'있음 — 위의 선생님과 연결,<br>베타 테스트에서 확인':'없음')+'</span></div>'+
     '<div class="prow"><span class="pk">연동 예정</span><span class="pv">워크넷 · 커리어넷<br>공공데이터포털</span></div>'+
-    '<div class="gnote"><b>시연용 로그인입니다.</b> 비밀번호를 받지 않고 이 브라우저에만 저장됩니다. '+
-    '실제 서비스에서는 검증된 인증 서비스를 붙이고, 이 설정 화면과 저장 원칙은 그대로 유지할 계획입니다.</div>'+
+    '<div class="gnote"><b>아직 시연용입니다.</b> 비밀번호는 원문이 아니라 기기에서 섞은 값으로만 저장합니다. '+
+    (accMine()?'이 계정은 서버에도 올라가 있고, 서버에도 섞은 값만 있습니다.':'이 계정은 이 브라우저에만 있습니다.')+'</div>'+
     '</div>';
 
   $('setbody').innerHTML=h;
+  accSetBind();
 
   /* --- 이벤트 --- */
   if($('stSign')) $('stSign').onclick=function(){ showGate('signup'); };
 
   if($('stG')){
-    $('stG').innerHTML = u.gmail
-      ? gLinkedBox(u.gmail,'stGdel') : gConnectBtn('stGbtn');
-    if($('stGbtn')) $('stGbtn').onclick=function(){
-      googleSheet(async function(v){
-        await auth.update(u.id,{gmail:v}); renderSet(); toast('구글 계정을 연결했습니다');
+    if(u.gmail){
+      $('stG').innerHTML=gLinkedBox(u.gmail,'stGdel',u.gv===1)+
+        (u.gv===1?'':'<p class="muted" style="margin-top:8px">확인 없이 적어 둔 주소입니다. 이 주소로는 비밀번호를 다시 만들 수 없습니다. '+
+          '해제하고 구글 단추로 다시 연결하면 확인된 주소가 됩니다.</p>');
+    }else{
+      $('stG').innerHTML='<div id="stGsi" class="gsihost"></div>';
+      var realG=gisRender('stGsi','continue_with',async function(p,tok){
+        if(!p||!p.email||p.email_verified===false||!tok){ toast('구글에서 주소 확인을 받지 못했습니다'); return; }
+        var m=String(p.email).trim();
+        var dup=await auth.byMail(m,auth.user.id);
+        if(dup){ toast('이 구글 계정은 이미 \''+dup.id+'\' 아이디에 연결되어 있습니다'); return; }
+        await auth.update(auth.user.id,{gmail:m,gv:1,gSrv:null}); gToken=tok;
+        var le=accMine()?await accLinkServer(tok):null;
+        renderSet();
+        toast(le?'이 기기에는 연결했지만 서버에는 못 알렸습니다 — '+le:'구글 계정을 연결했습니다');
       });
-    };
+      if(!realG){
+        $('stG').innerHTML=gConnectBtn('stGbtn');
+        $('stGbtn').onclick=function(){
+          googleSheet(async function(v){
+            await auth.update(u.id,{gmail:v,gv:null,gSrv:null}); renderSet(); toast('주소를 적어 두었습니다 (확인 안 됨)');
+          });
+        };
+      }
+    }
     if($('stGdel')) $('stGdel').onclick=function(){
       $('stG').innerHTML='<div class="warnbox"><b>연결을 해제하면 계정을 되찾을 수 없습니다.</b><br>'+
         '아이디나 비밀번호를 잊었을 때 확인할 방법이 사라집니다.</div>'+
         '<div class="frow"><button class="btn sm" id="gdYes" style="background:var(--red)">해제</button>'+
         '<button class="btn sub sm auto" id="gdNo">취소</button></div>';
       $('gdYes').onclick=async function(){
-        await auth.update(u.id,{gmail:null}); renderSet(); toast('구글 계정 연결을 해제했습니다');
+        var hadSrv=(u.gSrv===1);
+        await auth.update(u.id,{gmail:null,gv:null,gSrv:null});
+        /* 서버에도 알린다. 안 알리면 서버에는 연결이 남아 그 주소로 계속 되찾을 수 있다. */
+        var ue=(accMine()&&hadSrv)?await accCall('auth','unlinkmail',accCred()):{ok:true};
+        renderSet(); toast(ue.ok?'구글 계정 연결을 해제했습니다':'이 기기에서는 해제했지만 서버에는 못 알렸습니다 — '+accMsg(ue));
       };
       $('gdNo').onclick=renderSet;
     };
@@ -6061,7 +7358,7 @@ async function renderSet(){
   if($('stPw')) $('stPw').onclick=function(){
     $('stPw').style.display='none';
     $('stPwBox').innerHTML=
-      (u.ph?'<label class="lb" for="cpOld">지금 비밀번호</label>'+
+      (auth.hasPw(u)?'<label class="lb" for="cpOld">지금 비밀번호</label>'+
         '<input class="f" id="cpOld" type="password" placeholder="지금 쓰는 비밀번호" autocomplete="current-password">':'')+
       '<label class="lb" for="cpNew">새 비밀번호</label>'+
       '<input class="f" id="cpNew" type="password" placeholder="영문 포함 8자 이상" autocomplete="new-password" maxlength="64">'+
@@ -6082,19 +7379,35 @@ async function renderSet(){
     $('cpNo').onclick=renderSet;
     $('cpSave').onclick=async function(){
       var np=$('cpNew').value, np2=$('cpNew2').value;
-      if(u.ph){
-        var ok=await auth.verify(u,$('cpOld').value);
+      if(auth.hasPw(u)){
+        var ok=await auth.verify(auth.user,$('cpOld').value);
         if(!ok){ $('cpErr').textContent='지금 비밀번호가 맞지 않습니다'; $('cpOld').focus(); return; }
+        u=auth.user;                       /* 확인하면서 값이 되돌아왔을 수 있다 */
       }
       if(!pwOk(np)){
         $('cpErr').textContent='영문을 포함해 8자 이상, 공백 없이 적어 주세요'; $('cpNew').focus(); return;
       }
       if(np!==np2){ $('cpErr').textContent='새 비밀번호 확인이 다릅니다'; $('cpNew2').focus(); return; }
-      var err=await auth.setPw(u.id,np);
+      var err;
+      if(accMine()){
+        /* 서버에 올라간 계정이면 서버부터 바꾼다. 기기만 바꾸면 서버와 어긋나서
+           그 뒤로 선생님 전달과 다른 기기 로그인이 전부 막힌다. */
+        this.disabled=true; this.textContent='바꾸는 중…';
+        var nsalt=auth.newSalt(), nh=await auth.hash(np,nsalt);
+        var sd=await accCall('auth','setpw',{ id:u.id, hash:u.ph, salt:nsalt, nhash:nh });
+        if(!sd.ok){
+          this.disabled=false; this.textContent='저장';
+          $('cpErr').textContent=sd.net?'인터넷에 연결되지 않아 바꾸지 못했습니다. 서버와 함께 바꿔야 해서, 연결된 뒤에 다시 해 주세요.':accMsg(sd);
+          return;
+        }
+        err=await auth.update(u.id,{salt:nsalt,ph:nh});
+      }else{
+        err=await auth.setPw(u.id,np);
+      }
       if(err){ $('cpErr').textContent=err; return; }
       renderSet(); toast('비밀번호를 바꿨습니다');
     };
-    $((u.ph?'cpOld':'cpNew')).focus();
+    $((auth.hasPw(u)?'cpOld':'cpNew')).focus();
   };
 
   Array.prototype.forEach.call($('setbody').querySelectorAll('[data-pref]'),function(b){
@@ -6138,6 +7451,7 @@ async function renderSet(){
   $('stFb').onclick=feedbackSheet;
   if($('stHow')) $('stHow').onclick=howToOpen;
   if($('stWhat')) $('stWhat').onclick=whatWeSend;
+  if($('stPriv')) $('stPriv').onclick=openPrivacy;
   if($('stNow')) $('stNow').onclick=async function(){ await sendBeta('manual',null,true); renderSet(); };
   if($('stBundle')) $('stBundle').onclick=bundleSheet;
   if($('stStuckGo')) $('stStuckGo').onclick=async function(){
@@ -6155,11 +7469,39 @@ async function renderSet(){
     $('stWipeBox').innerHTML='<div style="background:var(--red-bg);border-radius:12px;padding:13px;margin-top:6px">'+
       '<div style="font-size:13.5px;color:var(--red-ink);line-height:1.55;margin-bottom:10px">'+
       '기록 '+entries.length+'개와 자격증·적성 선택이 모두 지워집니다. 되돌릴 수 없어요.<br>'+
-      '먼저 <b>텍스트로 저장</b>해 두면 기록을 남겨둘 수 있습니다.</div>'+
+      '먼저 <b>텍스트로 저장</b>해 두면 기록을 남겨둘 수 있습니다.'+
+      (accMine()?'<br><b>서버에 보관된 기록도 함께 지웁니다.</b> 선생님 화면에서도 사라집니다. 계정과 학교 연결은 남습니다.':'')+'</div>'+
       '<div class="frow"><button class="btn sm" id="wipeYes" style="background:var(--red)">삭제</button>'+
       '<button class="btn sub sm auto" id="wipeNo">취소</button></div></div>';
     $('wipeYes').onclick=doWipe;
     $('wipeNo').onclick=renderSet;
+  };
+  if($('stLeave')) $('stLeave').onclick=function(){
+    var uu=auth.user;
+    $('stLeaveBox').innerHTML='<div style="background:var(--red-bg);border-radius:12px;padding:13px;margin-top:6px">'+
+      '<div style="font-size:13.5px;color:var(--red-ink);line-height:1.55;margin-bottom:10px">'+
+      '<b>아이디와 이 기기의 기록 '+entries.length+'개가 모두 지워집니다.</b> 되돌릴 수 없어요.'+
+      (accMine()?'<br>서버에 있는 계정, 보관된 기록, 선생님이 남긴 말도 함께 지웁니다.'
+        :(uu.onServer==='pw'||uu.onServer==='taken'?'':''))+
+      (uu.onServer==='pw'?'<br>서버에 올라간 계정은 비밀번호가 달라 여기서 지우지 못합니다. 만든 사람에게 지워 달라고 해 주세요.':'')+
+      ((betaOK||betaCount>0)?'<br>베타 참여로 이미 보낸 기록은 연구 자료에 남습니다. 그것도 지우려면 만든 사람에게 요청해 주세요.':'')+
+      (localOn?'<br>이 컴퓨터의 데이터 폴더에 저장된 백업 파일은 남습니다. 필요하면 폴더에서 직접 지워 주세요.':'')+
+      '</div>'+
+      (auth.hasPw(uu)?'<input class="f" id="lvPw" type="password" placeholder="비밀번호를 적어 확인" maxlength="100" autocomplete="off" style="margin-bottom:8px">':'')+
+      '<div class="gerr" id="lvErr" style="margin-bottom:8px"></div>'+
+      '<div class="frow"><button class="btn sm" id="lvYes" style="background:var(--red)">계정 삭제</button>'+
+      '<button class="btn sub sm auto" id="lvNo">취소</button></div></div>';
+    $('lvNo').onclick=renderSet;
+    $('lvYes').onclick=async function(){
+      if(auth.hasPw(uu)){
+        if(!(await auth.verify(auth.user,$('lvPw').value))){ $('lvErr').textContent='비밀번호가 맞지 않습니다'; $('lvPw').focus(); return; }
+      }
+      this.disabled=true; this.textContent='지우는 중…';
+      var e=await accDeleteMe();
+      if(e){ this.disabled=false; this.textContent='계정 삭제'; $('lvErr').textContent=e; return; }
+      gToken=null; auth.user=null; closeSheet();
+      try{ location.reload(); }catch(x){ showGate('intro'); }
+    };
   };
 }
 
@@ -6201,21 +7543,29 @@ function exportJson(){
     app:'작업일지(Worklog)', exportedAt:stamp(),
     user:{ name:auth.isGuest()?null:(u.name||null), id:auth.isGuest()?null:(u.id||null) },
     entries:entries, todos:todos, certs:myCerts, certGoals:certGoals, jobs:wantJobs,
-    favoritePostings:favs, aptitude:aptResult
+    favoritePostings:favs, aptitude:aptResult,
+    /* 모양이 맞지 않아 화면에서 뺀 것. 잃지 않도록 파일에는 같이 담는다. */
+    held:(heldAll&&heldAll.length)?heldAll:undefined
   },null,2),'application/json');
 }
 
 async function doLogout(){
-  gToken=null;
-  await store.set('worklog:session','');
-  auth.user=null; closeSheet();
-  try{ location.reload(); }catch(e){ showGate('intro'); }
+  var leave=async function(){
+    gToken=null;
+    try{ if(auth.user&&auth.user.shared!==1) await auth.lock(); }catch(e){}
+    await store.set('worklog:session','');
+    auth.user=null; closeSheet();
+    try{ location.reload(); }catch(e){ showGate('intro'); }
+  };
+  /* 같이 쓰는 컴퓨터면 서버에 보관한 뒤 이 컴퓨터에서 지우고 나간다. 보관이 안 되면 먼저 묻는다. */
+  if(await accLogout(leave)) await leave();
 }
 async function doWipe(){
   entries=[]; myCerts=[]; wantJobs=[]; done={}; picked={}; favs=[]; aptResult=null; todos=[]; certGoals=[];
   savedLive=[]; liveJobs=[]; liveState='idle'; certAt={}; monthAI={};
   await store.set(auth.key('entries'),'[]');
   await store.set(auth.key('todos'),'[]');
+  heldAll=[]; await store.set(auth.key('held'),'[]');
   await clearKey('favs');
   await clearKey('apt');
   await clearKey('certs');
@@ -6228,7 +7578,11 @@ async function doWipe(){
   $('mcount').textContent='';
   closeSheet();
   renderCerts(); renderJobs(); render(); renderPick(); renderHome();
-  go('home'); toast('기록을 모두 지웠습니다');
+  var ws=await accWipeServer();
+  go('home');
+  toast(ws==='ok'?'기록을 모두 지웠습니다 — 서버에 보관된 것도 지웠습니다'
+       :(ws==='fail'?'이 기기의 기록은 지웠습니다. 서버 것은 아직 못 지웠습니다 — 다음에 앱을 열 때 다시 지웁니다'
+       :'기록을 모두 지웠습니다'));
 }
 
 /* =================== 화면 밝기(테마) =================== */
@@ -6309,13 +7663,1294 @@ function standalone(){
 }
 
 /* =================== 시작 =================== */
+
+/* =====================================================================
+   계정 서버 연동 — 다른 기기 로그인 · 선생님께 공개 · 선생님 화면
+   =====================================================================
+   서버(계정교사-AppsScript.gs)는 전부터 있었는데 앱이 한 번도 부르지 않았다.
+   이 구역이 그 연결이다. 서버 주소(CONFIG.AI_URL 또는 COLLECT_URL)가 비어
+   있으면 전부 꺼지고, 꺼졌다는 것을 화면에 그대로 적는다.
+
+   지키는 것
+     - 비밀번호 원문은 어디로도 보내지 않는다. 기기에서 21만 번 섞은 값(해시)만
+       보내고, 서버는 그걸 한 번 더 섞어 보관한다.
+     - 선생님께는 학생이 직접 켰을 때만 보인다. 기본값은 꺼짐이다.
+     - 서버에 닿지 못했으면 됐다고 말하지 않는다. */
+
+function accOn(){ return !!serverUrl(); }
+var ACC_NET='서버에 닿지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+var ACC_MSG={
+  '없는아이디':'아이디 또는 비밀번호가 맞지 않습니다',
+  '비밀번호틀림':'아이디 또는 비밀번호가 맞지 않습니다',
+  '너무많이시도':'여러 번 틀려서 잠겼습니다. 10분 뒤에 다시 시도해 주세요.',
+  '이미있는아이디':'이미 다른 사람이 쓰고 있는 아이디입니다',
+  '아이디형식':'아이디는 영문으로 시작하는 영문·숫자 4~16자로 적어 주세요',
+  '없는학교코드':'그런 학교코드가 없습니다. 선생님께 받은 코드를 다시 확인해 주세요.',
+  '막힌학교코드':'지금은 쓸 수 없는 학교코드입니다. 만든 사람에게 알려 주세요.',
+  '승인대기':'아직 승인되지 않았습니다. 만든 사람이 확인한 뒤 승인하면 들어올 수 있습니다.',
+  '승인거절':'가입 신청이 받아들여지지 않았습니다. 만든 사람에게 문의해 주세요.',
+  '학교코드없음':'이 선생님 계정에 학교코드가 없습니다. 만든 사람에게 알려 주세요.',
+  '오늘가입마감':'오늘은 새 계정을 더 만들 수 없습니다. 내일 다시 시도해 주세요.',
+  '오늘신청마감':'오늘은 가입 신청을 더 받을 수 없습니다. 내일 다시 시도해 주세요.',
+  '계정서버없음':'계정 서버가 아직 설치되지 않았습니다.',
+  '서버오류':'서버에서 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.',
+  '미공개':'이 학생은 선생님께 공개를 켜지 않았습니다.',
+  '아직자료없음':'이 학생이 아직 기록을 올리지 않았습니다.',
+  '자료읽기실패':'이 학생의 자료를 읽지 못했습니다. 학생이 앱을 다시 열면 새로 올라옵니다.',
+  '다른학교학생':'다른 학교 학생입니다.',
+  '없는학생':'그런 학생이 없습니다.',
+  '너무큼':'기록이 너무 많아 서버에 한 번에 올리지 못했습니다.',
+  '보관실패':'서버가 기록을 보관하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
+  '자료없음':'보낼 기록이 없습니다.',
+  '선생님이뺌':'선생님이 이 학교의 반에서 뺐습니다. 다시 들어가려면 선생님께 말해 주세요.',
+  '뺀적없음':'반에서 뺀 학생이 아닙니다.',
+  '잠시뒤':'요청이 너무 잦습니다. 조금 뒤에 다시 됩니다.',
+  '구글검증안됨':'구글에서 주소 확인을 받지 못했습니다. 다시 시도해 주세요.',
+  '다른계정이쓰는주소':'이 구글 주소는 이미 다른 아이디에 연결되어 있습니다.',
+  '그주소로만든계정없음':'이 구글 주소로 연결된 아이디가 서버에 없습니다.',
+  '주소와아이디가다름':'이 구글 주소에 연결된 아이디가 아닙니다.',
+  '내용없음':'내용을 적어 주세요.',
+  '이름없음':'이름을 적어 주세요.',
+  '비밀번호없음':'비밀번호를 적어 주세요.'
+};
+/* 서버가 준 답을 사람이 읽는 말로. 돌려주는 글은 화면에 넣기 전에 esc() 를 거쳐야 한다. */
+function accMsg(d){
+  if(!d||d.net) return ACC_NET;
+  if(d.off) return '서버가 아직 연결되지 않았습니다.';
+  return ACC_MSG[d.code]||cleanStr(d.error,200)||'요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+}
+async function accCall(kind,act,body){
+  if(!accOn()) return {ok:false,off:true};
+  var b={kind:kind,act:act}, k;
+  for(k in (body||{})){ if(Object.prototype.hasOwnProperty.call(body,k)) b[k]=body[k]; }
+  /* 답이 없으면 25초 뒤에 그만둔다. 안 그러면 '확인하는 중…'에서 영영 멈춘다. */
+  var ctl=(typeof AbortController==='function')?new AbortController():null;
+  var tm=ctl?setTimeout(function(){ try{ ctl.abort(); }catch(e){} },25000):null;
+  try{
+    var res=await fetch(serverUrl(),{ method:'POST', signal:ctl?ctl.signal:undefined,
+      headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(b) });
+    var d=await res.json();
+    clearTimeout(tm);
+    d=(d&&typeof d==='object'&&!Array.isArray(d))?d:{ok:false,net:true};
+    /* 서버가 '비밀번호가 다르다'고 하면 더 묻지 않는다. 계속 물으면 서버가
+       틀린 시도로 세어 계정을 잠근다. (다른 기기에서 비밀번호를 바꿨을 때 생긴다) */
+    if(d.code==='비밀번호틀림'&&kind!=='teacher'&&act!=='login'&&act!=='setpw'&&
+       auth.user&&auth.user.onServer===1&&body&&body.id===auth.user.id&&body.hash===auth.user.ph){
+      await auth.update(auth.user.id,{onServer:'pw'});
+      clearInterval(accTick); accTick=null;
+      if(page==='set') renderSet();
+    }
+    /* 서버에 그 계정이 없다 — 다른 기기에서 계정을 지운 것이다. 저절로 다시 올리지 않는다. */
+    if(d.code==='없는아이디'&&kind!=='teacher'&&act!=='login'&&act!=='salt'&&act!=='checkid'&&
+       auth.user&&auth.user.onServer===1&&body&&body.id===auth.user.id){
+      await auth.update(auth.user.id,{onServer:'gone',pushed:null});
+      clearInterval(accTick); accTick=null;
+      if(page==='set') renderSet();
+    }
+    return d;
+  }catch(e){ clearTimeout(tm); return {ok:false,net:true}; }
+}
+/* 서버에 올라가 있는 내 계정인가. 올라가 있어야 선생님 공개도, 다른 기기 로그인도 된다. */
+function accMine(){
+  var u=auth.user;
+  return !!(accOn()&&u&&!u.guest&&u.onServer===1&&String(u.ph||'').indexOf('pbkdf2$')===0);
+}
+function accCred(){ return { id:auth.user.id, hash:auth.user.ph }; }
+function fmtAt(s){
+  var d=new Date(s);
+  if(!s||isNaN(d.getTime())) return '';
+  var h=d.getHours(), m=d.getMinutes();
+  return (d.getMonth()+1)+'월 '+d.getDate()+'일 '+(h<12?'오전':'오후')+' '+((h%12)||12)+':'+(m<10?'0':'')+m;
+}
+function daysAgo(d){
+  if(!cleanDate(d)) return null;
+  var a=new Date(d+'T00:00:00'), b=new Date(iso(new Date())+'T00:00:00');
+  return Math.round((b-a)/864e5);
+}
+function agoTxt(n){ return n===null?'':(n<=0?'오늘':(n===1?'어제':n+'일 전')); }
+
+/* --- 이 기기의 계정을 서버 등록부에 올린다 ---
+   서버가 생기기 전에 만든 계정, 인터넷이 안 될 때 만든 계정이 여기서 올라간다.
+   돌려주는 값: 'ok' | 'taken'(그 아이디를 서버에서 남이 쓰고 있다) | 'net' | 'skip' */
+async function accSyncUp(manual){
+  var u=auth.user;
+  if(!accOn()||!u||u.guest) return 'skip';
+  if(u.onServer===1) return 'ok';
+  if(u.onServer==='pw'||u.onServer==='taken') return 'skip';     /* 사람이 직접 풀어야 하는 상태 */
+  if(u.onServer==='gone'&&!manual) return 'skip';                /* 지워진 계정은 직접 눌렀을 때만 다시 올린다 */
+  if(String(u.ph||'').indexOf('pbkdf2$')!==0) return 'skip';      /* 비밀번호가 없거나 옛 방식 */
+  var d=await accCall('auth','signup',{ id:u.id, name:u.name, salt:u.salt, hash:u.ph,
+    idToken:(u.gmail&&gToken)?gToken:undefined });
+  if(d.ok){ await auth.update(u.id,(d.user&&d.user.gVerified)?{onServer:1,gSrv:1,gv:1}:{onServer:1}); return 'ok'; }
+  if(d.code==='이미있는아이디'){
+    /* 내가 전에 올린 것일 수 있다. 같은 비밀번호로 로그인이 되면 내 것이다. */
+    var r=await accCall('auth','login',accCred());
+    if(r.ok){ await accTakeUser(r.user); await auth.update(u.id,{onServer:1}); return 'ok'; }
+    if(r.net) return 'net';
+    await auth.update(u.id,{onServer:'taken'});
+    return 'taken';
+  }
+  return d.net?'net':'skip';
+}
+/* 서버가 알려준 내 상태(학교·반·공개)를 이 기기에 맞춘다 */
+async function accTakeUser(su){
+  if(!su||!auth.user) return;
+  /* 학교코드는 tsc 라는 이름으로 둔다. 'school' 이라는 이름은 옛 버전의 학교 이름 칸이라
+     앱이 켜질 때마다 지운다(auth.cleanup). 같은 이름을 쓰면 켤 때마다 연결이 지워졌다. */
+  var patch={ tsc:cleanStr(su.school,12), room:cleanStr(su.room,20), open:(su.open===1||su.open===true)?1:0,
+              tsn:cleanStr(su.schoolName,60) };
+  var u=auth.user;
+  if(u.tsc===patch.tsc&&u.room===patch.room&&(u.open||0)===patch.open&&(u.tsn||'')===patch.tsn) return;
+  await auth.update(u.id,patch);
+}
+
+/* --- 다른 기기에서 처음 로그인 ---
+   이 기기에 없는 아이디면 서버에 물어본다. 맞으면 이 기기에도 계정을 만든다.
+   돌려주는 값: null(성공) | 화면에 보일 말 | ''(서버에도 없음 — 원래 오류를 그대로 쓴다) */
+async function accLoginServer(id,pw){
+  var s=await accCall('auth','salt',{id:id});
+  if(!s.ok) return s.net?ACC_NET:(s.code==='없는아이디'?'':accMsg(s));
+  var h=await auth.hash(pw,String(s.salt||''));
+  if(h.indexOf('pbkdf2$')!==0) return '이 브라우저는 서버 로그인에 필요한 기능을 지원하지 않습니다.';
+  var r=await accCall('auth','login',{id:id,hash:h});
+  if(!r.ok) return accMsg(r);
+  var sid=String((r.user&&r.user.id)||'');
+  if(!ID_RE.test(sid)) return '이 아이디는 이 앱에서 쓸 수 없는 모양입니다.';
+  var rec={ id:sid, name:cleanStr(r.user.name,30)||sid, salt:String(s.salt), ph:h, onServer:1,
+            tsc:cleanStr(r.user.school,12), room:cleanStr(r.user.room,20), fresh:1,
+            open:(r.user.open===1)?1:0 };
+  if(r.user.gVerified&&mailOk(r.user.gmail||'')){ rec.gmail=String(r.user.gmail); rec.viaGoogle=true; }
+  var us=await auth.users(); us[sid]=rec;
+  await auth.save(us);
+  auth.user=rec; await store.set('worklog:session',sid);
+  return null;
+}
+/* 이 기기에 있는 계정인데 비밀번호가 안 맞을 때 — 다른 기기에서 비밀번호를 바꿨을 수 있다.
+   서버가 그 비밀번호를 맞다고 하면 이 기기의 값을 서버 것으로 맞춘다.
+   (안 맞추면, 방금 바꾼 새 비밀번호로는 이 기기에 못 들어오고 옛 비밀번호로만 들어와진다)
+   돌려주는 값: null(맞췄다) | ''(서버도 아니라고 한다, 또는 물어볼 수 없다) */
+async function accRelogin(id,pw){
+  var s=await accCall('auth','salt',{id:id});
+  if(!s.ok) return '';
+  var h=await auth.hash(pw,String(s.salt||''));
+  if(h.indexOf('pbkdf2$')!==0) return '';
+  var r=await accCall('auth','login',{id:id,hash:h});
+  if(!r.ok) return '';
+  await auth.update(id,{salt:String(s.salt),ph:h,lph:null,lsalt:null,onServer:1});
+  return null;
+}
+/* 구글이 확인해 준 주소로 서버에서 아이디를 찾는다 (이 기기에 계정이 없을 때) */
+async function accFindByGoogle(tok){
+  var d=await accCall('auth','findmail',{idToken:tok});
+  if(!d.ok||!ID_RE.test(String(d.id||''))) return null;
+  return { id:String(d.id), name:cleanStr(d.name,30)||String(d.id), srv:true };
+}
+
+/* --- 같이 쓰는 컴퓨터 ---
+   학교 컴퓨터에서 로그인하면 그 브라우저에 내 기록과, 서버에 통하는 값이 남는다.
+   다음에 앉은 사람이 그걸 꺼내 내 계정에 들어올 수 있다. 그래서 '같이 쓰는 컴퓨터'로
+   표시한 기기에서는
+     · 로그인 상태를 그 창에만 둔다 (창을 닫으면 로그아웃)
+     · 기록을 서버에 보관한다 (이 컴퓨터에서 지워도 잃지 않게)
+     · 로그아웃하거나 다음에 앱이 켜질 때 이 컴퓨터에 남은 내 것을 전부 지운다 */
+var ACC_SS='worklog:ssid';
+function accSsGet(){ try{ return sessionStorage.getItem(ACC_SS)||''; }catch(e){ return ''; } }
+function accSsSet(v){ try{ if(v) sessionStorage.setItem(ACC_SS,v); else sessionStorage.removeItem(ACC_SS); }catch(e){} }
+function accShared(){ return !!(auth.user&&auth.user.shared===1); }
+/* 같은 브라우저에서 창을 하나 더 열면 그 창에는 로그인 표시가 없다. 그 창이 켜지면서
+   지금 쓰고 있는 사람의 것을 지워 버리면 안 되므로, 쓰는 동안 20초마다 '쓰는 중' 표시를 남긴다.
+   표시가 45초 넘게 끊겼으면 창이 닫힌 것이다. */
+var ACC_HB='worklog:sslive:', ACC_HB_MS=45000, accHbTimer=null;
+function accHbBeat(){ try{ if(accShared()) localStorage.setItem(ACC_HB+auth.user.id,String(Date.now())); }catch(e){} }
+function accHbAlive(id){ try{ var t=Number(localStorage.getItem(ACC_HB+id))||0; return t>0&&Date.now()-t<ACC_HB_MS; }catch(e){ return false; } }
+function accHbStop(id){ clearInterval(accHbTimer); accHbTimer=null; try{ localStorage.removeItem(ACC_HB+id); }catch(e){} }
+function accHbStart(){ clearInterval(accHbTimer); accHbTimer=null; if(!accShared()) return; accHbBeat(); accHbTimer=setInterval(accHbBeat,20000); }
+/* 이 기기에서 그 계정의 기록과 계정 줄을 지운다. 서버 것은 건드리지 않는다. */
+async function accForget(id){
+  for(var i=0;i<ACC_KEYS.length;i++){ try{ await store.del('worklog:'+id+':'+ACC_KEYS[i]); }catch(e){} }
+  var us=await auth.users();
+  if(us[id]){ delete us[id]; await auth.save(us); }
+  try{ await auth.clearFail(id); }catch(e){}
+  try{ localStorage.removeItem(ACC_HB+id); }catch(e){}
+}
+/* 앱이 켜질 때 한 번. 같이 쓰는 컴퓨터로 표시된 계정 중, 이 창에서 쓰고 있는 것이 아닌 것을 지운다. */
+async function accSweep(){
+  var us=await auth.users(), keep=accSsGet(), n=0;
+  var ids=Object.keys(us).filter(function(k){ return us[k]&&us[k].shared===1&&k!==keep&&!accHbAlive(k); });
+  for(var i=0;i<ids.length;i++){ await accForget(ids[i]); n++; }
+  if(n){
+    var sid=await store.get('worklog:session');
+    if(sid&&ids.indexOf(sid)>-1) await store.set('worklog:session','');
+  }
+  return n;
+}
+async function accSetShared(on){
+  var u=auth.user; if(!u||u.guest) return;
+  if(on){
+    await auth.update(u.id,{shared:1,fresh:null});
+    await store.set('worklog:session','');       /* 오래 남는 곳에서 빼고 */
+    accSsSet(u.id);                               /* 이 창에만 둔다 */
+    accHbStart();
+  }else{
+    await auth.update(u.id,{shared:null,fresh:null});
+    accSsSet(''); accHbStop(u.id);
+    await store.set('worklog:session',u.id);
+  }
+}
+/* 서버에서 처음 로그인한 기기에 한 번 묻는다 */
+function accAskDevice(then){
+  openSheet('이 기기는 누가 쓰나요?',
+    '<p class="muted">학교 컴퓨터처럼 여럿이 쓰는 기기에 내 기록이 남으면 다음 사람이 볼 수 있습니다.</p>'+
+    '<div class="dbox d1" style="margin-top:12px"><div class="dh">같이 쓰는 컴퓨터를 고르면</div>'+
+    '<div class="dd" style="margin:0;line-height:1.65">· 창을 닫으면 로그아웃됩니다<br>'+
+    '· 여기서 쓴 기록을 서버에 보관합니다 (선생님께는 공개를 켠 경우에만 보입니다)<br>'+
+    '· 로그아웃하면 이 컴퓨터에 남은 내 기록과 아이디를 지웁니다</div></div>'+
+    '<div class="gbtns" style="margin-top:16px"><button class="btn" id="adMine">나만 쓰는 기기</button>'+
+    '<button class="btn sub" id="adShared">같이 쓰는 컴퓨터</button></div>');
+  $('adMine').onclick=async function(){ closeSheet(); await auth.update(auth.user.id,{fresh:null}); then(); };
+  $('adShared').onclick=async function(){ closeSheet(); await accSetShared(true); toast('같이 쓰는 컴퓨터로 표시했습니다 — 창을 닫으면 로그아웃됩니다'); then(); };
+}
+/* 로그아웃. 같이 쓰는 컴퓨터면 서버에 보관한 뒤 이 컴퓨터에서 지운다.
+   돌려주는 값: true(나가도 된다) | false(사람에게 물어보는 중 — 아직 나가지 않는다) */
+async function accLogout(go){
+  var u=auth.user;
+  if(!u||u.guest||u.shared!==1) return true;
+  var id=u.id, safe=true;
+  if(accMine()&&accHas()&&!accAhead&&accSig()!==accPushSig) safe=await accPush();
+  else if(accHas()&&(!accMine()||accAhead)) safe=false;
+  if(!safe){
+    openSheet('서버에 보관하지 못한 기록이 있습니다',
+      '<div class="warnbox" style="margin-bottom:0"><b>지금 나가면 이 컴퓨터에서 쓴 기록 일부를 잃습니다.</b><br>'+
+      '인터넷이 안 되거나 서버가 받지 못했습니다. 다시 시도하거나, 설정의 <b>백업 파일로 저장</b>으로 먼저 내려받아 주세요.</div>'+
+      '<div class="gbtns" style="margin-top:16px"><button class="btn" id="loRetry">다시 시도</button>'+
+      '<button class="btn sub" id="loStay">나가지 않기</button>'+
+      '<button class="txtb" id="loGo" style="align-self:center">잃어도 괜찮으니 지우고 나가기</button></div>');
+    $('loStay').onclick=closeSheet;
+    $('loRetry').onclick=async function(){ closeSheet(); if(await accLogout(go)) go(); };
+    $('loGo').onclick=async function(){ closeSheet(); clearInterval(accTick); await accForget(id); accSsSet(''); go(); };
+    return false;
+  }
+  clearInterval(accTick); accTick=null; clearTimeout(accPushTimer);
+  await accForget(id); accSsSet('');
+  return true;
+}
+/* 같이 쓰는 컴퓨터에서 창을 닫을 때, 아직 못 보낸 것을 마지막으로 한 번 보낸다.
+   (창이 닫힌 뒤에도 나가는 요청이다. 64KB 를 넘으면 브라우저가 받아 주지 않는다) */
+window.addEventListener('pagehide',function(){
+  try{ if(accShared()) localStorage.removeItem(ACC_HB+auth.user.id); }catch(e){}
+  try{
+    if(!accShared()||!accMine()||!accHas()||accAhead||accSig()===accPushSig) return;
+    fetch(serverUrl(),{ method:'POST', keepalive:true, headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({ kind:'auth', act:'push', id:auth.user.id, hash:auth.user.ph, at:new Date().toISOString(),
+        data:{ entries:entries, todos:todos, certs:myCerts, certGoals:certGoals, jobs:wantJobs, favs:favs, aptitude:aptResult } }) })
+      .catch(function(){});
+  }catch(e){}
+});
+
+/* --- 서버에 보관된 기록 불러오기 ---
+   새 기기는 비어 있다. 로그인하면 먼저 물어본다. 덮어쓰지 않고 합친다. */
+/* 서버에 이 기기에 없는 기록이 있으면(다른 기기에서 올린 것) 가져올지 묻는다.
+   묻는 동안과 "나중에"를 고른 뒤에는 자동 전달을 멈춘다 — 이 기기 것을 그대로 올리면
+   서버에만 있던 기록이 덮여 사라지기 때문이다. */
+var accAhead=0, accAheadData=null;
+/* 서버의 내 묶음이 마지막으로 바뀐 때(서버가 찍어 주는 숫자). 내가 올린 뒤의 값과 다르면
+   다른 기기가 그 사이에 올린 것이다. */
+var accBun='';
+async function accAskPull(quiet){
+  accAhead=0; accAheadData=null;
+  if(!accMine()) return;
+  if(auth.user.pushed===1&&!accHas()) return;   /* 이 기기에서 지운 것이다. 지우기가 아직 서버에 닿지 않았을 뿐. */
+  var d=await accCall('auth','pull',accCred());
+  if(d.ok&&d.bun!==undefined) accBun=String(d.bun);
+  var b=d.ok&&d.bundle&&d.bundle.data;
+  if(!b) return;
+  var o=cleanBackup({ entries:b.entries, todos:b.todos, certs:b.certs, certGoals:b.certGoals,
+                      jobs:b.jobs, favoritePostings:b.favs, aptitude:b.aptitude });
+  var he={}, ht={};
+  entries.forEach(function(x){ he[x.id]=1; }); todos.forEach(function(x){ ht[x.id]=1; });
+  var ne=o.entries.filter(function(x){ return !he[x.id]; }).length,
+      nt=o.todos.filter(function(x){ return !ht[x.id]; }).length,
+      nc=o.certs.filter(function(x){ return myCerts.indexOf(x)<0; }).length;
+  if(!ne&&!nt&&!nc) return;
+  accAhead=ne+nt+nc; accAheadData={ o:o, ne:ne, nt:nt, nc:nc };
+  if(quiet){
+    /* 쓰는 도중에 창을 띄워 끼어들지 않는다. 알리기만 하고 홈과 설정에 표시한다. */
+    toast('다른 기기에서 올린 기록이 있습니다 — 홈 화면에서 확인해 주세요');
+    if(page==='home') renderHome();
+    if(page==='set') renderSet();
+    return;
+  }
+  accAheadSheet();
+}
+function accAheadSheet(){
+  var a=accAheadData; if(!a) return;
+  var has=accHas();
+  openSheet(has?'서버에 이 기기에 없는 기록이 있습니다':'서버에 보관된 기록이 있습니다',
+    '<p class="muted" style="margin-bottom:12px">다른 기기에서 올려 둔 기록입니다. 이 기기로 가져올까요?</p>'+
+    '<div class="dbox d1"><div class="ditem"><span>활동 기록</span><b>'+a.ne+'건</b></div>'+
+    '<div class="ditem"><span>할 일</span><b>'+a.nt+'건</b></div>'+
+    '<div class="ditem"><span>취득 자격증</span><b>'+a.nc+'개</b></div></div>'+
+    '<p class="muted" style="margin-top:10px">지금 이 기기에 있는 것은 그대로 두고 없는 것만 더합니다.'+
+    (has?' 가져오거나 덮어쓸 때까지는 이 기기의 기록을 서버로 보내지 않습니다 — 보내면 위 기록이 서버에서 사라집니다.':'')+'</p>'+
+    '<div class="gbtns" style="margin-top:16px"><button class="btn" id="apYes">가져오기</button>'+
+    '<button class="btn sub" id="apNo">나중에</button>'+
+    (has?'<button class="txtb" id="apOver" style="align-self:center">가져오지 않고 이 기기 내용으로 덮어쓰기</button>':'')+'</div>');
+  $('apNo').onclick=function(){ closeSheet(); if(page==='set') renderSet(); if(page==='home') renderHome(); };
+  $('apYes').onclick=async function(){
+    var o=accAheadData.o; accAhead=0; accAheadData=null;
+    await doImport(o,false);
+    if(page==='home') renderHome();
+    accPush();
+  };
+  if($('apOver')) $('apOver').onclick=async function(){
+    accAhead=0; accAheadData=null; closeSheet();
+    var ok=await accPush(true);
+    toast(ok?'이 기기 내용으로 덮어썼습니다':'보내지 못했습니다');
+    if(page==='set') renderSet();
+  };
+}
+
+/* --- 내 기록 묶음 올리기 ---
+   선생님께 공개를 켰거나 베타에 동의한 학생만 올린다. 둘 다 아니면 아무것도 안 간다.
+   기록이 하나도 없을 때는 보내지 않는다 — 새 기기의 빈 앱이 쌓인 기록을 덮지 않게. */
+var accPushAt='', accPushN=0, accPushErr='', accPushTimer=null, accPushBusy=false, accPushSig='';
+function accHas(){ return entries.length+todos.length+myCerts.length>0; }
+/* 올릴 것이 있거나(공개·동의한 사람만), 전에 올린 것을 비워야 하거나(누구나 — 지우는 것은 늘 된다) */
+function accShould(){
+  if(!accMine()) return false;
+  if(accAhead) return false;              /* 서버에만 있는 기록을 덮지 않게 멈춘 상태 */
+  /* 같이 쓰는 컴퓨터에서는 늘 서버에 보관한다 (이 컴퓨터에서 지우기 때문에) */
+  return accHas() ? ((auth.user.open===1)||betaOK||auth.user.shared===1) : (auth.user.pushed===1);
+}
+function accSig(){
+  var s=JSON.stringify([entries,todos,myCerts,certGoals]), h=0;
+  for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0;
+  return s.length+':'+h;
+}
+async function accPush(force){
+  if(!accShould()||accPushBusy) return false;
+  accPushBusy=true;
+  var sig=accSig(), d;
+  if(!force&&accHas()){
+    /* 올리기 직전에 한 번 더 본다. 내가 마지막으로 본 뒤에 다른 기기가 올렸으면
+       그대로 올리지 않는다 — 그쪽에서 새로 쓴 기록이 서버에서 사라지기 때문이다. */
+    var v=await accCall('sync','ver',accCred());
+    if(v.ok&&v.bun!==undefined){
+      var bn=String(v.bun);
+      if(accBun!==''&&bn!==accBun){
+        accPushBusy=false;
+        await accAskPull(true);
+        if(accAhead||!accShould()) return false;
+        accPushBusy=true;
+      }else accBun=bn;
+    }
+    if(!auth.user){ accPushBusy=false; return false; }
+  }
+  if(!accHas()){
+    /* 이 기기에서 올렸던 기록을 전부 지웠다. 빈 묶음을 올려서는 서버 것이 지워지지 않으므로
+       (새 기기의 빈 앱이 쌓인 기록을 덮지 않게 서버가 막는다) '비우기'를 따로 부른다. */
+    d=await accCall('auth','clear',accCred());
+    accPushBusy=false;
+    if(d.ok){ if(auth.user) await auth.update(auth.user.id,{pushed:null}); accPushAt=''; accPushN=0; accPushErr=''; accPushSig=sig;
+              if(d.bun!==undefined) accBun=String(d.bun); }
+    else accPushErr='서버에 보관된 기록을 아직 지우지 못했습니다. '+accMsg(d);
+    if(page==='set'&&$('acCard')) renderSet();
+    return !!d.ok;
+  }
+  d=await accCall('auth','push',{ id:auth.user.id, hash:auth.user.ph, at:new Date().toISOString(),
+    data:{ entries:entries, todos:todos, certs:myCerts, certGoals:certGoals,
+           jobs:wantJobs, favs:favs, aptitude:aptResult } });
+  accPushBusy=false;
+  if(d.ok){
+    accPushAt=cleanStr(d.sentAt,40); accPushN=+d.count||0; accPushErr=''; accPushSig=sig;
+    if(d.bun!==undefined) accBun=String(d.bun);
+    if(auth.user&&auth.user.pushed!==1) await auth.update(auth.user.id,{pushed:1});
+  }
+  else accPushErr=accMsg(d);
+  if(page==='set'&&$('acCard')) renderSet();
+  return !!d.ok;
+}
+/* '기록 전체 삭제'에서 부른다. 서버에 보관된 것도 같이 지운다.
+   돌려주는 값: 'none'(서버에 올라간 계정이 아님) | 'ok' | 'fail'(못 지움 — 다음에 앱을 열 때 다시 시도) */
+async function accWipeServer(){
+  if(!accMine()) return 'none';
+  clearTimeout(accPushTimer);
+  var d=await accCall('auth','clear',accCred());
+  if(!auth.user) return 'fail';
+  if(d.ok){ await auth.update(auth.user.id,{pushed:null}); accPushAt=''; accPushN=0; accPushErr=''; accPushSig=accSig();
+            if(d.bun!==undefined) accBun=String(d.bun); return 'ok'; }
+  await auth.update(auth.user.id,{pushed:1});
+  accPushErr='서버에 보관된 기록을 아직 지우지 못했습니다. '+accMsg(d);
+  return 'fail';
+}
+/* 저장할 때마다 보내면 요청이 쏟아진다. 잠깐 모았다가 한 번 보낸다. */
+function accPushSoon(){
+  if(!accShould()) return;
+  clearTimeout(accPushTimer);
+  accPushTimer=setTimeout(function(){ if(accSig()!==accPushSig) accPush(); },accShared()?4000:20000);
+}
+
+/* --- 선생님이 남긴 말 · 반에서 빠졌는지 확인 ---
+   먼저 '바뀐 게 있나'만 묻고(싸다), 달라졌을 때만 목록을 받아온다. */
+var accFb=[], accFbStamp='', accFbNew=0, accTick=null, accSeenAt=0;
+async function accCheck(){
+  if(!accMine()) return;
+  var d=await accCall('sync','ver',accCred());
+  if(!d.ok) return;
+  if(d.user){
+    var had=auth.user.tsc;
+    await accTakeUser(d.user);
+    if(had&&!auth.user.tsc){
+      toast('선생님이 반에서 뺐습니다 — 설정에서 확인해 주세요');
+      if(page==='set') renderSet();
+    }
+  }
+  if(d.bun!==undefined){
+    var bn=String(d.bun);
+    if(accBun===''){ accBun=bn; }
+    else if(bn!==accBun&&!accAhead){ await accAskPull(true); if(!auth.user) return; }
+  }
+  /* 인터넷이 끊겼거나 서버가 잠깐 안 받아서 못 보낸 것이 있으면 이때 다시 보낸다.
+     전에는 다음에 뭔가를 저장하거나 앱을 다시 열 때까지 그대로였다. */
+  if(accPushErr&&!accPushBusy&&accShould()&&accSig()!==accPushSig) accPush();
+  var st=String(d.fb||'0');
+  if(st!==accFbStamp){
+    var f=await accCall('auth','fbpull',accCred());
+    if(f.ok&&Array.isArray(f.list)){
+      accFbStamp=st;
+      accFb=f.list.slice(0,50).map(function(x){
+        return { at:cleanStr(x&&x.at,40), from:cleanStr(x&&x.from,30)||'선생님',
+                 target:cleanStr(x&&x.target,60), text:cleanStr(x&&x.text,1000), unread:!!(x&&x.unread) };
+      });
+      accFbNew+=accFb.filter(function(x){ return x.unread; }).length;
+      if(accFbNew){ if(page==='home') renderHome(); if(page==='set') renderSet(); }
+    }
+  }
+}
+/* 앱에 들어올 때 한 번. 계정 올리기 → 상태 확인 → 빈 기기면 불러오기 묻기 → 묶음 올리기 */
+async function accEnter(){
+  clearInterval(accTick); accTick=null;
+  accFb=[]; accFbStamp=''; accFbNew=0; accPushAt=''; accPushN=0; accPushErr=''; accPushSig='';
+  accAhead=0; accAheadData=null; accBun='';
+  accHbStart();
+  if(!accOn()||auth.isGuest()) return;
+  /* 계정을 서버에 올리는 것은 동의한 사람만 저절로 한다. 동의하지 않았으면
+     설정의 '서버에 계정 올리기'를 직접 눌렀을 때만 올라간다. */
+  if(betaOK&&!auth.user.onServer){
+    var r=await accSyncUp();
+    if(r==='taken') toast('이 아이디는 서버에서 다른 사람이 쓰고 있습니다 — 설정에서 확인해 주세요');
+  }
+  if(!accMine()) return;
+  await accCheck();
+  if(!accMine()) return;                  /* 확인하다가 비밀번호가 어긋났거나 계정이 지워진 것을 알았다 */
+  /* 구글 주소를 이 기기에서만 연결해 두었으면 서버에도 알려 둔다. 그래야 다른 기기에서 되찾을 수 있다. */
+  if(auth.user.gmail&&auth.user.gv===1&&auth.user.gSrv!==1&&gToken) accLinkServer(gToken);
+  var rest=async function(){
+    await accAskPull();
+    accPush();                            /* 올리기, 또는 못다 한 비우기 */
+  };
+  /* 화면을 보고 있을 때만, 3분에 한 번 */
+  accTick=setInterval(function(){ if(!document.hidden) accCheck(); },180000);
+  if(auth.user.fresh===1) accAskDevice(rest); else await rest();
+}
+/* 구글이 확인해 준 주소를 서버의 내 계정에 붙인다. 돌려주는 값: null(됨) | 화면에 보일 말 */
+async function accLinkServer(tok){
+  if(!accMine()||!tok) return '서버에 올라간 계정이 아닙니다';
+  var d=await accCall('auth','linkmail',{ id:auth.user.id, hash:auth.user.ph, idToken:tok });
+  if(d.ok){ if(auth.user) await auth.update(auth.user.id,{gSrv:1}); return null; }
+  return accMsg(d);
+}
+/* 홈 화면 맨 위에 붙는 카드. 새로 온 말이 있을 때만 나온다. */
+function accHomeCard(){
+  var a='';
+  if(accAhead){
+    a='<div class="card" id="acAheadHome" style="border:1.5px solid var(--orange)">'+
+      '<div class="st">다른 기기에서 올린 기록이 있습니다</div>'+
+      '<p class="muted">서버에 이 기기에 없는 기록이 '+accAhead+'건 있습니다. 정하기 전까지는 이 기기의 기록을 서버로 보내지 않습니다.</p>'+
+      '<div class="frow" style="margin-top:10px"><button class="btn sub sm" id="acAheadGo">확인하기</button></div></div>';
+  }
+  if(!accFbNew||!accFb.length) return a;
+  var f=accFb[0];
+  return a+'<div class="card" id="acHome" style="border:1.5px solid var(--blue)">'+
+    '<div class="st">선생님이 남긴 말 <span class="cnt">새로 '+accFbNew+'건</span></div>'+
+    '<p style="font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(f.text)+'</p>'+
+    '<p class="muted" style="margin-top:6px">'+esc(f.from)+(f.target?' · '+esc(f.target):'')+(fmtAt(f.at)?' · '+esc(fmtAt(f.at)):'')+'</p>'+
+    '<div class="frow" style="margin-top:10px"><button class="btn sub sm" id="acHomeAll">전부 보기</button>'+
+    '<button class="btn sub sm auto" id="acHomeOk">확인</button></div></div>';
+}
+function accHomeBind(){
+  if($('acAheadGo')) $('acAheadGo').onclick=accAheadSheet;
+  if($('acHomeOk')) $('acHomeOk').onclick=function(){ accFbNew=0; renderHome(); };
+  if($('acHomeAll')) $('acHomeAll').onclick=function(){ accFbNew=0; go('set'); var c=$('acCard'); if(c) c.scrollIntoView(); };
+}
+
+var ACC_YES=[
+  ['이름 · 아이디 · 반','선생님이 누구 기록인지 알 수 있게'],
+  ['활동 기록','날짜, 태그, 쓴 문장 (숨김으로 표시한 것은 빠집니다)'],
+  ['할 일 · 자격증','취득한 것과 준비 중인 것']
+];
+var ACC_NO=[
+  ['비밀번호 원문','어디로도 보내지 않습니다'],
+  ['자소서 초안 · 면접 답변','앱이 저장하지 않습니다'],
+  ['내신 등급 · 학력 · 희망 지역','앱이 저장하지 않습니다'],
+  ['적성 결과 · 즐겨찾기','서버에는 보관되지만 선생님께는 보내지 않습니다']
+];
+function accLists(){
+  return '<label class="lb" style="margin-top:14px">선생님께 보이는 것</label>'+
+    ACC_YES.map(function(x){ return '<div class="csrow y"><i>✓</i><div><b>'+x[0]+'</b> — '+x[1]+'</div></div>'; }).join('')+
+    '<label class="lb">보이지 않는 것</label>'+
+    ACC_NO.map(function(x){ return '<div class="csrow n"><i>✕</i><div><b>'+x[0]+'</b> — '+x[1]+'</div></div>'; }).join('');
+}
+/* 서버에 등록된 비밀번호를 적으면 이 기기를 거기에 맞춘다 */
+async function accFixPw(pw){
+  var id=auth.user.id;
+  var s=await accCall('auth','salt',{id:id});
+  if(!s.ok) return accMsg(s);
+  var h=await auth.hash(pw,String(s.salt||''));
+  var r=await accCall('auth','login',{id:id,hash:h});
+  if(!r.ok) return r.code==='비밀번호틀림'?'서버에 등록된 비밀번호와 다릅니다':accMsg(r);
+  await auth.update(id,{salt:String(s.salt),ph:h,onServer:1});
+  await accTakeUser(r.user);
+  return null;
+}
+/* 계정 삭제. 돌려주는 값: null(다 지움) | 화면에 보일 말(지우지 못함 — 아무것도 지우지 않았다) */
+var ACC_KEYS=['aiOK','apt','beta','betaAt','betaFail','betaFailAt','betaLast','betaN','certat','certs','cgoals',
+              'done','entries','favjobs','favs','held','jobs','monthai','prefs','privAt','privVer','todos'];
+async function accDeleteMe(){
+  var u=auth.user; if(!u||u.guest) return '둘러보기에는 지울 계정이 없습니다';
+  if(accMine()){
+    /* 서버 것부터 지운다. 서버 것을 못 지웠는데 기기 것만 지우면, 서버에 주인 없는 계정이 남는다. */
+    var d=await accCall('auth','leave',accCred());
+    if(!d.ok) return (d.net?'인터넷에 연결되지 않아 서버의 계정을 지우지 못했습니다. 연결된 뒤 다시 해 주세요.':accMsg(d));
+  }
+  clearInterval(accTick); accTick=null; clearTimeout(accPushTimer);
+  var id=u.id, i;
+  for(i=0;i<ACC_KEYS.length;i++){ try{ await store.del(auth.key(ACC_KEYS[i])); }catch(e){} }
+  var us=await auth.users(); delete us[id];
+  await auth.save(us);
+  await store.set('worklog:session','');
+  accSsSet(''); accHbStop(id);
+  return null;
+}
+var accUiErr='';
+function accSetHtml(){
+  var h='<div class="setsec">선생님과 연결</div><div class="card" id="acCard">', u=auth.user||{};
+  if(auth.isGuest()){
+    return h+'<p class="muted">아이디를 만든 뒤에 연결할 수 있습니다. 둘러보기로 쓴 기록은 '+
+      '누구 것인지 알 수 없어서 선생님께 보낼 수 없습니다.</p></div>';
+  }
+  if(!accOn()){
+    return h+'<div class="warnbox" style="margin-bottom:0"><b>아직 선생님과 연결할 수 없습니다.</b><br>'+
+      '기록을 전달하는 서버가 연결되지 않았습니다. 만든 사람이 서버를 연결하면 '+
+      '이 자리에 학교코드를 넣는 칸이 생깁니다. 지금은 아무것도 밖으로 나가지 않습니다.</div></div>';
+  }
+  if(u.onServer===1&&!accMine()){
+    /* 구글로 들어와서 비밀번호를 치지 않았다. 서버에 통하는 값은 비밀번호를 쳐야 만들어진다. */
+    return h+'<p class="muted">선생님 연결과 서버 보관을 쓰려면 비밀번호를 한 번 확인해 주세요. '+
+      '로그아웃할 때 이 기기에서 그 값을 지워 두기 때문입니다.</p>'+
+      '<label class="lb" for="acUnPw">비밀번호</label>'+
+      '<input class="f" id="acUnPw" type="password" maxlength="100" autocomplete="off">'+
+      '<div class="gerr" id="acErr">'+esc(accUiErr)+'</div>'+
+      '<div class="frow"><button class="btn sm" id="acUn">확인</button></div></div>';
+  }
+  if(u.onServer==='pw'){
+    return h+'<div class="warnbox"><b>이 기기의 비밀번호가 서버와 다릅니다.</b><br>'+
+      '다른 기기에서 비밀번호를 바꿨거나, 이 기기에서만 비밀번호를 다시 만들었을 때 생깁니다. '+
+      '맞출 때까지 선생님께 새 기록이 전달되지 않습니다.</div>'+
+      '<label class="lb" for="acFixPw">서버에 등록된 비밀번호</label>'+
+      '<input class="f" id="acFixPw" type="password" maxlength="100" autocomplete="off" placeholder="다른 기기에서 쓰는 비밀번호">'+
+      '<div class="gerr" id="acErr">'+esc(accUiErr)+'</div>'+
+      '<div class="frow"><button class="btn sm" id="acFix">맞추기</button></div>'+
+      '<p class="muted" style="margin-top:10px">맞추면 <b>이 기기의 비밀번호도 그 비밀번호로 바뀝니다.</b> '+
+      '그 비밀번호가 기억나지 않으면 서버 계정은 되살릴 수 없습니다 — 새 아이디를 만들고 '+
+      '<b>내 기록 가져가기 → 백업 불러오기</b>로 기록을 옮겨 주세요.</p></div>';
+  }
+  if(u.onServer!==1){
+    return h+(u.onServer==='taken'
+      ? '<div class="warnbox"><b>이 아이디는 서버에서 다른 사람이 쓰고 있습니다.</b><br>'+
+        '이 기기에서는 그대로 쓸 수 있지만 선생님 연결과 다른 기기 로그인은 안 됩니다. '+
+        '새 아이디를 만들고 <b>내 기록 가져가기 → 백업 불러오기</b>로 기록을 옮겨 주세요.</div>'
+      : (String(u.ph||'').indexOf('pbkdf2$')!==0
+        ? '<div class="warnbox"><b>비밀번호를 먼저 만들어 주세요.</b><br>'+
+          '서버에 계정을 올리려면 비밀번호가 있어야 합니다. 위의 계정 보안에서 만들 수 있습니다.</div>'
+        : (u.onServer==='gone'?'<div class="warnbox"><b>이 계정은 서버에서 지워졌습니다.</b><br>'+
+          '다른 기기에서 계정을 지웠을 때 이렇게 됩니다. 이 기기의 기록은 그대로 있고, 서버로는 아무것도 가지 않습니다.</div>':'')+
+          '<p class="muted">이 계정은 '+(u.onServer==='gone'?'지금':'아직')+' 서버에 올라가 있지 않습니다. 올려야 선생님과 연결하고 '+
+          '다른 기기에서도 로그인할 수 있습니다. 비밀번호 원문은 보내지 않습니다.</p>'+
+          '<div class="gerr" id="acErr">'+esc(accUiErr)+'</div>'+
+          '<div class="frow"><button class="btn sm" id="acUp">서버에 계정 올리기</button></div>'))+'</div>';
+  }
+  h+='<label class="lb" style="margin-top:0" for="acSchool">학교코드</label>'+
+    '<div class="frow"><input class="f" id="acSchool" placeholder="선생님께 받은 6자리" maxlength="12" autocomplete="off" '+
+    'autocapitalize="characters" spellcheck="false" value="'+esc(u.tsc||'')+'">'+
+    '<input class="f" id="acRoom" placeholder="반 (예: 3-1)" maxlength="20" autocomplete="off" value="'+esc(u.room||'')+'" style="max-width:120px">'+
+    '<button class="btn sm auto" id="acSave">저장</button></div>'+
+    '<div class="gerr" id="acErr">'+esc(accUiErr)+'</div>';
+  if(u.tsc){
+    h+='<div class="prow" style="margin-top:8px"><span class="pk">연결된 학교</span><span class="pv">'+
+      (u.tsn?esc(u.tsn):'<span style="color:var(--g600);font-weight:500">이름을 아직 받지 못했습니다</span>')+'</span></div>'+
+      '<p class="muted" style="margin:6px 0 2px">내 학교가 맞는지 확인해 주세요. 공개를 켜면 이 학교의 선생님께 보입니다.</p>';
+    h+='<div class="swrow" style="margin-top:6px"><div class="st2"><b>선생님께 공개</b>'+
+      '<span>켠 동안 내 활동 기록·할 일·자격증이 선생님께 보입니다</span>'+
+      '<span class="sv">'+(u.open===1?'켜짐':'꺼짐 — 선생님께는 이름과 \'미공개\'만 보입니다')+'</span></div>'+
+      '<button class="sw'+(u.open===1?' on':'')+'" id="acOpen" role="switch" aria-checked="'+(u.open===1?'true':'false')+
+      '" aria-label="선생님께 공개"><i></i></button></div>';
+    if(accAhead){
+      h+='<div class="warnbox" style="margin-top:10px"><b>전달을 멈췄습니다.</b><br>서버에 이 기기에 없는 기록이 '+accAhead+
+        '건 있습니다. 가져오거나 덮어쓸지 정하면 다시 전달합니다.'+
+        '<div style="margin-top:10px"><button class="mini" id="acAhead">확인하기</button></div></div>';
+    }
+    if(u.open===1||betaOK||accPushErr){
+      h+='<div class="prow"><span class="pk">마지막 전달</span><span class="pv">'+
+        (accPushAt?esc(fmtAt(accPushAt))+' · 기록 '+accPushN+'건':'아직 없음')+'</span></div>'+
+        (accPushErr?'<div class="prow"><span class="pk">전달 실패</span><span class="pv" style="color:var(--orange-ink2)">'+esc(accPushErr)+'</span></div>':'')+
+        '<div class="frow" style="margin-top:10px"><button class="btn sub sm" id="acNow">지금 보내기</button>'+
+        '<button class="btn sub sm auto" id="acWhat">무엇이 보이나</button></div>';
+    }
+    if(u.open===1){
+      h+='<p class="muted" style="margin-top:10px">선생님께 보이고 싶지 않은 기록은 <b>기록 탭</b>에서 그 기록의 '+
+        '<b>선생님께 숨김</b>을 누르면 빠집니다.</p>';
+    }
+  }else{
+    h+='<p class="muted">학교코드를 넣기 전에는 선생님께 아무것도 보이지 않습니다.</p>';
+  }
+  h+='<div class="prow" style="margin-top:12px"><span class="pk">이 기기</span><span class="pv">'+
+    (u.shared===1?'같이 쓰는 컴퓨터<br><span style="font-weight:500;color:var(--g600)">창을 닫으면 로그아웃, 로그아웃하면 여기서 지움</span>':'나만 쓰는 기기')+'</span></div>'+
+    '<div class="frow"><button class="btn sub sm" id="acDev">'+(u.shared===1?'나만 쓰는 기기로 바꾸기':'같이 쓰는 컴퓨터로 바꾸기')+'</button></div>';
+  if(accFb.length){
+    h+='<label class="lb">선생님이 남긴 말</label>'+accFb.slice(0,20).map(function(f){
+      return '<div class="dbox d1" style="margin-bottom:8px"><div class="dd" style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)">'+
+        esc(f.text)+'</div><div class="muted" style="margin-top:6px;font-size:12.5px">'+esc(f.from)+
+        (f.target?' · '+esc(f.target):'')+(fmtAt(f.at)?' · '+esc(fmtAt(f.at)):'')+'</div></div>';
+    }).join('');
+  }
+  return h+'</div>';
+}
+function accSetBind(){
+  var showErr=function(m){ accUiErr=m||''; renderSet(); };
+  if($('acUp')) $('acUp').onclick=async function(){
+    this.disabled=true; this.textContent='올리는 중…';
+    var r=await accSyncUp(true);
+    accUiErr=(r==='net')?ACC_NET:'';
+    if(r==='ok'){ toast('서버에 계정을 올렸습니다'); accEnter(); }
+    renderSet();
+  };
+  if($('acUn')) $('acUn').onclick=async function(){
+    var pw=$('acUnPw').value;
+    this.disabled=true;
+    if(!(await auth.verify(auth.user,pw))){ showErr('비밀번호가 맞지 않습니다'); return; }
+    accUiErr=''; accEnter(); renderSet();
+  };
+  if($('acDev')) $('acDev').onclick=async function(){
+    if(auth.user.shared===1){ await accSetShared(false); toast('나만 쓰는 기기로 바꿨습니다'); renderSet(); return; }
+    openSheet('같이 쓰는 컴퓨터로 바꾸기',
+      '<p class="muted">창을 닫으면 로그아웃되고, 로그아웃하면 이 기기에 있는 내 기록과 아이디가 지워집니다. '+
+      '기록은 서버에 보관되어 다시 로그인하면 돌아옵니다.</p>'+
+      '<div class="gbtns" style="margin-top:16px"><button class="btn" id="adOk">바꾸기</button>'+
+      '<button class="btn sub" id="adNo">취소</button></div>');
+    $('adNo').onclick=closeSheet;
+    $('adOk').onclick=async function(){ closeSheet(); await accSetShared(true); await accPush(); toast('같이 쓰는 컴퓨터로 바꿨습니다'); renderSet(); };
+  };
+  if($('acFix')) $('acFix').onclick=async function(){
+    var pw=$('acFixPw').value;
+    if(!pw){ $('acErr').textContent='비밀번호를 적어 주세요'; $('acFixPw').focus(); return; }
+    this.disabled=true; this.textContent='확인하는 중…';
+    var e=await accFixPw(pw);
+    if(e){ showErr(e); return; }
+    accUiErr=''; toast('서버와 맞췄습니다'); accEnter(); renderSet();
+  };
+  if($('acSave')) $('acSave').onclick=async function(){
+    var sc=String($('acSchool').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    var rm=String($('acRoom').value||'').trim();
+    this.disabled=true;
+    var d=await accCall('auth','setclass',{ id:auth.user.id, hash:auth.user.ph, school:sc, room:rm,
+      open:sc?undefined:0 });                       /* 학교코드를 비우면 공개도 같이 끈다 */
+    if(!d.ok){ showErr(accMsg(d)); return; }
+    var wasOpen=(auth.user.open===1), wasSc=auth.user.tsc||'';
+    await accTakeUser(d.user);
+    /* 학교를 바꾸면 서버가 공개를 끈다. 새 학교 선생님께 보일지는 다시 정해야 하기 때문이다. */
+    toast(!sc?'학교 연결을 지웠습니다'
+         :(wasOpen&&auth.user.open!==1&&wasSc!==sc?'학교를 바꿔서 공개가 꺼졌습니다 — 보이려면 다시 켜 주세요'
+         :(auth.user.tsn?auth.user.tsn+'에 연결했습니다':'학교코드를 저장했습니다')));
+    showErr('');
+  };
+  if($('acOpen')) $('acOpen').onclick=function(){
+    if(auth.user.open===1){
+      accSetOpen(0);
+      return;
+    }
+    openSheet('선생님께 공개하기',
+      '<p class="muted">켜면 아래 내용이 <b>'+esc(auth.user.tsn||('학교코드 '+auth.user.tsc))+'</b> 선생님께 보입니다. 읽고 정해 주세요.</p>'+accLists()+
+      '<div class="gnote"><b>켠 뒤에 쓰는 기록도 자동으로 전달됩니다.</b> '+
+      '언제든 끌 수 있고, 끄면 그 즉시 선생님 화면에서 사라집니다.</div>'+
+      '<div class="gbtns" style="margin-top:16px"><button class="btn" id="acOpenYes">공개 켜기</button>'+
+      '<button class="btn sub" id="acOpenNo">취소</button></div>');
+    $('acOpenNo').onclick=closeSheet;
+    $('acOpenYes').onclick=function(){ closeSheet(); accSetOpen(1); };
+  };
+  if($('acAhead')) $('acAhead').onclick=accAheadSheet;
+  if($('acNow')) $('acNow').onclick=async function(){
+    if(accAhead){ accAheadSheet(); return; }
+    this.disabled=true; this.textContent='보내는 중…';
+    if(!accShould()){ toast('보낼 기록이 아직 없습니다'); renderSet(); return; }
+    var ok=await accPush();
+    toast(ok?'서버에 보냈습니다':'보내지 못했습니다');
+    renderSet();
+  };
+  if($('acWhat')) $('acWhat').onclick=function(){
+    openSheet('선생님께 보이는 것',accLists()+
+      '<div class="gbtns" style="margin-top:16px"><button class="btn sub" id="acWhatNo">닫기</button></div>');
+    $('acWhatNo').onclick=closeSheet;
+  };
+}
+async function accSetOpen(v){
+  var d=await accCall('auth','setclass',{ id:auth.user.id, hash:auth.user.ph, open:v?1:0 });
+  if(!d.ok){
+    /* 끄려고 했는데 서버에 닿지 못했으면 '꺼졌다'고 하면 안 된다. 켜진 채로 두고 알린다. */
+    accUiErr=(v?'공개를 켜지 못했습니다. ':'공개를 끄지 못했습니다 — 아직 선생님께 보입니다. ')+accMsg(d);
+    renderSet(); return;
+  }
+  accUiErr='';
+  await accTakeUser(d.user);
+  if(v){ await accPush(); toast('공개를 켰습니다 — 선생님께 기록이 보입니다'); }
+  else toast('공개를 껐습니다 — 선생님께 더 보이지 않습니다');
+  renderSet(); render();
+}
+/* 기록 하나를 선생님께 숨기거나 다시 보이게 한다 */
+function accHideBtn(e){
+  if(!accMine()||auth.user.open!==1) return '';
+  return '<button data-hd="'+esc(e.id)+'">'+(e.hide?'선생님께 보이기':'선생님께 숨김')+'</button>';
+}
+function accHideMark(e){
+  return (accMine()&&auth.user.open===1&&e.hide)
+    ? '<span class="tag" style="background:var(--g100);color:var(--g600)">선생님께 숨김</span>' : '';
+}
+function accHideBind(el){
+  Array.prototype.forEach.call(el.querySelectorAll('[data-hd]'),function(b){
+    b.onclick=function(){
+      var id=this.dataset.hd;
+      entries.forEach(function(x){ if(x.id===id){ if(x.hide) delete x.hide; else x.hide=true; } });
+      save(); render();
+    };
+  });
+}
+/* 기록·할 일·자격증을 저장할 때마다 '잠시 뒤 올리기'를 건다 */
+(function(){
+  var s0=save, t0=saveTodos, c0=saveCerts, g0=saveGoals;
+  save=function(){ var r=s0.apply(this,arguments); accPushSoon(); return r; };
+  saveTodos=function(){ var r=t0.apply(this,arguments); accPushSoon(); return r; };
+  saveCerts=function(){ var r=c0.apply(this,arguments); accPushSoon(); return r; };
+  saveGoals=function(){ var r=g0.apply(this,arguments); accPushSoon(); return r; };
+})();
+
+
+/* =====================================================================
+   선생님 화면
+   =====================================================================
+   들어오는 길 : 시작 화면 맨 아래 '선생님이신가요?' 또는 주소 끝에 #teacher
+   가입        : 학교코드로 신청 → 만든 사람이 시트에서 승인 → 로그인
+   보이는 것   : 자기 학교 학생. 공개를 켠 학생은 기록까지, 안 켠 학생은 이름과 '미공개'만.
+
+   선생님의 로그인 정보는 이 탭이 열려 있는 동안만 기억한다(sessionStorage).
+   학교 공용 컴퓨터에서 창을 닫으면 사라지게 하려는 것이다. 비밀번호 원문은
+   기억하지 않는다 — 기기에서 섞은 값만 들고 있다. */
+var TC_KEY='worklog:tch';
+var tc={ tid:'', hash:'', name:'', school:'', schoolName:'', rooms:[], list:[], blocked:[], pwOpen:false, at:'',
+         sel:null, detail:null, detErr:'', fb:[], room:'', sort:'recent', q:'', tag:'',
+         busy:false, err:'', pushed:false, stamp:'', tick:null, mode:'login' };
+function tcSaved(){
+  try{ var o=JSON.parse(sessionStorage.getItem(TC_KEY)||'null');
+       return (o&&typeof o.tid==='string'&&typeof o.hash==='string')?o:null; }catch(e){ return null; }
+}
+function tcKeep(o){ try{ if(o) sessionStorage.setItem(TC_KEY,JSON.stringify(o)); else sessionStorage.removeItem(TC_KEY); }catch(e){} }
+async function tcCall(act,extra){
+  var b={ tid:tc.tid, hash:tc.hash }, k;
+  for(k in (extra||{})){ if(Object.prototype.hasOwnProperty.call(extra,k)) b[k]=extra[k]; }
+  var d=await accCall('teacher',act,b);
+  /* 비밀번호가 바뀌었거나, 승인이 취소됐거나, 학교코드가 막혔으면 화면을 닫는다 */
+  if(!d.ok&&tc.tid&&['비밀번호틀림','없는아이디','승인대기','승인거절','막힌학교코드','너무많이시도','학교코드없음'].indexOf(d.code)>-1){
+    var m=accMsg(d);
+    tcClose();
+    showGate('teacher'); $('tcErr').textContent=m;
+  }
+  return d;
+}
+function tcGate(){
+  var on=accOn();
+  $('tcGateWarn').innerHTML=on?'':
+    '<div class="warnbox" style="margin-top:18px;margin-bottom:0"><b>아직 선생님 화면을 열 수 없습니다.</b><br>'+
+    '학생 기록을 모아 두는 서버가 연결되지 않았습니다. 만든 사람이 서버를 연결하면 열립니다.</div>';
+  var ap=(tc.mode==='apply');
+  $('tcTabs').innerHTML='<button class="ch'+(ap?'':' on')+'" data-m="login">로그인</button>'+
+    '<button class="ch'+(ap?' on':'')+'" data-m="apply">처음이면 가입 신청</button>';
+  Array.prototype.forEach.call($('tcTabs').querySelectorAll('.ch'),function(b){
+    b.onclick=function(){ tc.mode=this.dataset.m; $('tcErr').textContent=''; $('tcOk').innerHTML=''; tcGate(); };
+  });
+  $('tcApplyOnly').style.display=ap?'':'none';
+  $('tcGo').textContent=ap?'가입 신청하기':'들어가기';
+  $('tcGo').disabled=!on;
+  $('tcNote').innerHTML=ap
+    ? '<b>신청하면 바로 들어올 수는 없습니다.</b> 만든 사람이 신청을 확인하고 승인한 뒤에 로그인됩니다. '+
+      '학교코드는 만든 사람에게 받습니다.'
+    : '<b>학생이 직접 공개를 켠 기록만 보입니다.</b> 공개를 안 켠 학생은 이름과 \'미공개\'만 보이고, '+
+      '학생이 끄면 바로 사라집니다. 자소서 초안과 면접 답변은 앱이 저장하지 않아 여기에도 없습니다.';
+}
+function openTeacherGate(){
+  var s=tcSaved();
+  if(s&&accOn()){ tc.tid=s.tid; tc.hash=s.hash; tc.name=cleanStr(s.name,30); tc.schoolName=cleanStr(s.schoolName,60); tcEnter(true); return; }
+  showGate('teacher');
+}
+async function tcGo(){
+  var id=$('tcId').value.trim(), pw=$('tcPw').value, err=$('tcErr');
+  err.textContent=''; $('tcOk').innerHTML='';
+  if(!ID_RE.test(id)){ err.textContent='아이디는 영문으로 시작하는 영문·숫자 4~16자로 적어 주세요'; $('tcId').focus(); return; }
+  if(tc.mode==='apply'){
+    var name=$('tcName').value.trim(), code=String($('tcSchool').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(!name){ err.textContent='이름을 적어 주세요'; $('tcName').focus(); return; }
+    if(!pwOk(pw)){ err.textContent='비밀번호는 영문을 포함해 8자 이상, 공백 없이 적어 주세요'; $('tcPw').focus(); return; }
+    if(code.length<4){ err.textContent='만든 사람에게 받은 학교코드를 적어 주세요'; $('tcSchool').focus(); return; }
+    $('tcGo').disabled=true; $('tcGo').textContent='신청하는 중…';
+    var salt=auth.newSalt(), h=await auth.hash(pw,salt);
+    if(h.indexOf('pbkdf2$')!==0){ err.textContent='이 브라우저는 필요한 기능을 지원하지 않습니다.'; tcGate(); return; }
+    var d=await accCall('teacher','apply',{ tid:id, name:name, salt:salt, hash:h, school:code });
+    tcGate();
+    if(!d.ok){ err.textContent=accMsg(d); return; }
+    $('tcPw').value='';
+    tc.mode='login'; tcGate();
+    $('tcOk').innerHTML='<div class="dbox d1" style="margin-top:14px"><div class="dh">신청했습니다</div>'+
+      '<div class="dd" style="margin:0">'+esc(cleanStr(d.schoolName,60)||code)+' · 승인을 기다리는 중입니다. '+
+      '만든 사람에게 신청했다고 알려 주세요. 승인되면 같은 아이디와 비밀번호로 로그인합니다.</div></div>';
+    return;
+  }
+  if(!pw){ err.textContent='비밀번호를 적어 주세요'; $('tcPw').focus(); return; }
+  $('tcGo').disabled=true; $('tcGo').textContent='확인하는 중…';
+  var s=await accCall('teacher','salt',{tid:id});
+  if(!s.ok){ tcGate(); err.textContent=accMsg(s); return; }
+  var h2=await auth.hash(pw,String(s.salt||''));
+  var r=await accCall('teacher','login',{tid:id,hash:h2});
+  tcGate();
+  if(!r.ok){ err.textContent=accMsg(r); return; }
+  $('tcPw').value='';
+  tc.tid=cleanStr(r.teacher.tid,20); tc.hash=h2; tc.name=cleanStr(r.teacher.name,30);
+  tc.school=cleanStr(r.teacher.school,12); tc.schoolName=cleanStr(r.teacher.schoolName,60);
+  tcKeep({ tid:tc.tid, hash:tc.hash, name:tc.name, schoolName:tc.schoolName });
+  tcEnter(false);
+}
+async function tcEnter(quiet){
+  tc.sel=null; tc.detail=null; tc.detErr=''; tc.err=''; tc.q=''; tc.room=''; tc.tag=''; tc.fb=[];
+  var d=await tcCall('class');
+  if(!d.ok){
+    if(tc.tid){ showGate('teacher'); $('tcErr').textContent=accMsg(d); }
+    return;
+  }
+  tcTake(d);
+  hideGate();
+  $('tch').hidden=false; $('tch').classList.remove('det');
+  tcRender();
+  tcCall('myfb').then(function(f){ if(f.ok&&Array.isArray(f.list)) tc.fb=f.list; });
+  clearInterval(tc.tick);
+  /* 화면을 보고 있을 때만 1분에 한 번 '바뀐 게 있나'를 묻는다. 달라졌을 때만 다시 읽는다. */
+  tc.tick=setInterval(async function(){
+    if(document.hidden||$('tch').hidden||!tc.tid) return;
+    var v=await accCall('sync','ver',{tid:tc.tid,hash:tc.hash});
+    if(v.ok&&String(v.cls)!==tc.stamp){ tc.stamp=String(v.cls); tcReload(true); }
+  },60000);
+  var v0=await accCall('sync','ver',{tid:tc.tid,hash:tc.hash});
+  if(v0.ok) tc.stamp=String(v0.cls);
+}
+function tcTake(d){
+  tc.school=cleanStr(d.school,12)||tc.school;
+  tc.rooms=cleanNames(d.rooms,20,60);
+  tc.list=(Array.isArray(d.list)?d.list:[]).slice(0,2000).map(function(x){
+    x=x||{};
+    return { id:cleanStr(x.id,20), name:cleanStr(x.name,30), room:cleanStr(x.room,20), open:(x.open===true),
+             entries:+x.entries||0, todos:+x.todos||0, certs:+x.certs||0,
+             last:cleanDate(x.last)||'', sentAt:cleanStr(x.sentAt,40) };
+  }).filter(function(x){ return x.id; });
+  /* 반에서 뺀 학생. 다시 받아 주기 전에는 이 학교에 연결하지 못한다. */
+  tc.blocked=(Array.isArray(d.blocked)?d.blocked:[]).slice(0,200).map(function(x){
+    x=x||{}; return { id:cleanStr(x.id,20), name:cleanStr(x.name,30) };
+  }).filter(function(x){ return x.id; });
+  tc.at=new Date().toISOString();
+}
+/* 선생님 비밀번호 바꾸기 */
+async function tcChangePw(){
+  var o=$('tcPwOld').value, n=$('tcPwNew').value, n2=$('tcPwNew2').value, err=$('tcPwErr');
+  err.textContent='';
+  if(!pwOk(n)){ err.textContent='새 비밀번호는 영문을 포함해 8자 이상, 공백 없이 적어 주세요'; $('tcPwNew').focus(); return; }
+  if(n!==n2){ err.textContent='새 비밀번호 두 칸이 서로 다릅니다'; $('tcPwNew2').focus(); return; }
+  $('tcPwSave').disabled=true;
+  var s=await accCall('teacher','salt',{tid:tc.tid});
+  if(!s.ok){ $('tcPwSave').disabled=false; err.textContent=accMsg(s); return; }
+  var oh=await auth.hash(o,String(s.salt||''));
+  if(oh!==tc.hash){ $('tcPwSave').disabled=false; err.textContent='지금 비밀번호가 맞지 않습니다'; $('tcPwOld').focus(); return; }
+  var ns=auth.newSalt(), nh=await auth.hash(n,ns);
+  if(nh.indexOf('pbkdf2$')!==0){ $('tcPwSave').disabled=false; err.textContent='이 브라우저는 필요한 기능을 지원하지 않습니다.'; return; }
+  var d=await tcCall('setpw',{salt:ns,nhash:nh});
+  if(!tc.tid) return;
+  if(!d.ok){ $('tcPwSave').disabled=false; err.textContent=accMsg(d); return; }
+  tc.hash=nh; tcKeep({ tid:tc.tid, hash:tc.hash, name:tc.name, schoolName:tc.schoolName });
+  tc.pwOpen=false; toast('비밀번호를 바꿨습니다'); tcRender();
+}
+function tcClose(){
+  clearInterval(tc.tick); tc.tick=null;
+  tcKeep(null);
+  tc.tid=''; tc.hash=''; tc.list=[]; tc.rooms=[]; tc.sel=null; tc.detail=null; tc.fb=[]; tc.blocked=[]; tc.pwOpen=false;
+  $('tch').hidden=true; $('tch').classList.remove('det');
+  $('tcList').innerHTML=''; $('tcDet').innerHTML='';
+}
+function tcExit(){
+  tcClose();
+  try{ if(location.hash==='#teacher') history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  if(!auth.user) showGate('intro');
+}
+async function tcReload(quiet){
+  if(tc.busy||!tc.tid) return;
+  tc.busy=true; tc.err=''; if(!quiet) tcRender();
+  var d=await tcCall('class');
+  tc.busy=false;
+  if(!tc.tid) return;
+  if(d.ok){
+    tcTake(d);
+    if(tc.sel&&!tcStudent(tc.sel)){ tc.sel=null; tc.detail=null; $('tch').classList.remove('det'); }
+  }else tc.err=accMsg(d);
+  tcRender();
+  if(d.ok&&tc.sel&&!quiet) tcOpen(tc.sel,true);
+}
+function tcStudent(id){
+  for(var i=0;i<tc.list.length;i++) if(tc.list[i].id===id) return tc.list[i];
+  return null;
+}
+function tcStat(v,t,warn){
+  return '<div class="tc-stat'+(warn?' warn':'')+'"><b>'+v+'</b><span>'+t+'</span></div>';
+}
+function tcRender(){
+  var all=tc.list, opened=all.filter(function(x){ return x.open; });
+  var quiet=opened.filter(function(x){ var n=daysAgo(x.last); return n===null||n>=7; }).length;
+  $('tcSub').textContent=tc.busy?'불러오는 중…':
+    ((tc.schoolName||tc.school)+(tc.name?' · '+tc.name+' 선생님':'')+(tc.at?' · '+fmtAt(tc.at)+' 기준':''));
+
+  var h='';
+  if(tc.err) h+='<div class="warnbox"><b>새로 불러오지 못했습니다.</b><br>'+esc(tc.err)+' 아래는 전에 불러온 내용입니다.</div>';
+  h+='<div class="card"><div class="tc-stats">'+
+    tcStat(all.length,'우리 학교<br>학생')+
+    tcStat(opened.length,'기록을<br>공개한 학생')+
+    tcStat(quiet,'공개 학생 중<br>7일 넘게 쉼',quiet>0)+'</div>'+
+    '<p class="muted" style="margin-top:12px">학교코드 <b class="tc-code">'+esc(tc.school)+'</b> 를 학생에게 알려 주세요. '+
+    '학생은 <b>설정 → 선생님과 연결</b>에 코드를 넣고, 공개를 직접 켜야 기록이 보입니다.</p>'+
+    (tc.pwOpen
+      ? '<div style="margin-top:12px;border-top:1px solid var(--g200);padding-top:12px">'+
+        '<label class="lb" style="margin-top:0" for="tcPwOld">지금 비밀번호</label><input class="f" id="tcPwOld" type="password" maxlength="100" autocomplete="off">'+
+        '<label class="lb" for="tcPwNew">새 비밀번호</label><input class="f" id="tcPwNew" type="password" maxlength="100" autocomplete="off" placeholder="영문 포함 8자 이상">'+
+        '<label class="lb" for="tcPwNew2">새 비밀번호 한 번 더</label><input class="f" id="tcPwNew2" type="password" maxlength="100" autocomplete="off">'+
+        '<div class="gerr" id="tcPwErr"></div>'+
+        '<div class="frow" style="margin-top:8px"><button class="btn sm" id="tcPwSave">바꾸기</button><button class="btn sub sm auto" id="tcPwNo">취소</button></div></div>'
+      : '<div style="margin-top:10px"><button class="mini" id="tcPwBtn">내 비밀번호 바꾸기</button></div>')+
+    '</div>';
+
+  var list=all.filter(function(x){
+    if(tc.room&&x.room!==tc.room) return false;
+    if(tc.q){ var q=tc.q.toLowerCase();
+      if(x.name.toLowerCase().indexOf(q)<0&&x.id.toLowerCase().indexOf(q)<0) return false; }
+    return true;
+  });
+  list.sort(function(a,b){
+    if(tc.sort==='name') return a.name.localeCompare(b.name,'ko');
+    /* 공개 안 한 학생은 기록이 있는지조차 모른다. 순서를 매길 수 없으니 맨 뒤에 둔다. */
+    if(a.open!==b.open) return a.open?-1:1;
+    var ga=daysAgo(a.last), gb=daysAgo(b.last);
+    ga=ga===null?1e9:ga; gb=gb===null?1e9:gb;
+    return tc.sort==='quiet'?gb-ga:ga-gb;
+  });
+  h+='<div class="card"><div class="st">학생 <span class="cnt">'+list.length+'명</span></div>';
+  if(!all.length){
+    h+='<div class="blank" style="padding:30px 10px"><b>아직 연결한 학생이 없습니다</b>'+
+      '<span>학교코드를 학생에게 알려 주세요.<br>학생이 코드를 넣으면 여기에 나타납니다.</span></div>';
+  }else{
+    if(tc.rooms.length>1){
+      h+='<div class="chips" id="tcRoomF" style="margin-bottom:10px"><button class="ch'+(tc.room?'':' on')+'" data-r="">전체</button>'+
+        tc.rooms.map(function(r){
+          return '<button class="ch'+(tc.room===r&&r?' on':'')+'" data-r="'+esc(r)+'">'+esc(r||'반 미입력')+'</button>';
+        }).join('')+'</div>';
+    }
+    h+='<div class="chips" id="tcSortF" style="margin-bottom:12px">'+
+      [['recent','최근 기록순'],['quiet','오래 쉰 순'],['name','이름순']].map(function(x){
+        return '<button class="ch'+(tc.sort===x[0]?' on':'')+'" data-s="'+x[0]+'">'+x[1]+'</button>';
+      }).join('')+'</div>';
+    if(all.length>8) h+='<input class="f" id="tcQ" placeholder="이름이나 아이디로 찾기" value="'+esc(tc.q)+'" autocomplete="off" style="margin-bottom:10px">';
+    h+='<div id="tcRows">'+(list.length?list.map(function(x){
+      var gap=daysAgo(x.last), badge='';
+      if(!x.open) badge='<span class="tc-badge g">미공개</span>';
+      else if(gap===null) badge='<span class="tc-badge g">기록 없음</span>';
+      else if(gap>=7) badge='<span class="tc-badge o">'+gap+'일째 기록 없음</span>';
+      else if(gap<=1) badge='<span class="tc-badge b">'+agoTxt(gap)+' 기록</span>';
+      return '<button class="tc-row'+(tc.sel===x.id?' on':'')+'" data-id="'+esc(x.id)+'">'+
+        '<div class="tc-r1"><b>'+esc(x.name||'(이름 없음)')+'</b><i>'+esc(x.id)+(x.room?' · '+esc(x.room):'')+'</i>'+badge+'</div>'+
+        '<div class="tc-r2">'+(x.open
+          ? (x.last?'마지막 기록 '+shortdy(x.last)+' · ':'')+'기록 '+x.entries+'건 · 할 일 '+x.todos+'건 · 자격증 '+x.certs+'개'
+          : '이 학생은 공개를 켜지 않았습니다. 기록 수도 알 수 없습니다.')+'</div></button>';
+    }).join(''):'<p class="muted" style="padding:14px 4px">조건에 맞는 학생이 없습니다.</p>')+'</div>'+
+    '<div style="margin-top:14px"><button class="mini" id="tcCsv">현황을 표 파일로 저장 (CSV)</button></div>';
+  }
+  h+='</div>';
+  if(tc.blocked&&tc.blocked.length){
+    h+='<div class="card"><div class="st">반에서 뺀 학생 <span class="cnt">'+tc.blocked.length+'명</span></div>'+
+      '<p class="muted" style="margin-bottom:8px">다시 받아 주기 전에는 이 학교 코드로 연결하지 못합니다. '+
+      '다시 받으면 학생이 코드를 다시 넣을 수 있게 됩니다 (저절로 반에 들어오지는 않습니다).</p>'+
+      tc.blocked.map(function(x){
+        return '<div class="ditem"><span>'+esc(x.name||'(이름 없음)')+' <i style="font-style:normal;color:var(--g500)">'+esc(x.id)+'</i></span>'+
+          '<button class="mini" data-al="'+esc(x.id)+'">다시 받기</button></div>';
+      }).join('')+'</div>';
+  }
+  h+='<p class="muted" style="padding:0 4px">여기 보이는 것은 <b>학생 앱이 마지막으로 보낸 내용</b>입니다. '+
+    '학생이 그 뒤에 쓴 기록은 학생이 앱을 열었을 때 올라옵니다.</p>';
+
+  var keepQ=document.activeElement&&document.activeElement.id==='tcQ';
+  $('tcList').innerHTML=h;
+  var L=$('tcList');
+  if($('tcRoomF')) Array.prototype.forEach.call($('tcRoomF').querySelectorAll('.ch'),function(b){
+    b.onclick=function(){ tc.room=this.dataset.r; tcRender(); };
+  });
+  if($('tcSortF')) Array.prototype.forEach.call($('tcSortF').querySelectorAll('.ch'),function(b){
+    b.onclick=function(){ tc.sort=this.dataset.s; tcRender(); };
+  });
+  if($('tcQ')){
+    $('tcQ').addEventListener('input',function(){ tc.q=this.value; tcRender(); });
+    if(keepQ){ var q=$('tcQ'); q.focus(); try{ q.setSelectionRange(q.value.length,q.value.length); }catch(e){} }
+  }
+  Array.prototype.forEach.call(L.querySelectorAll('.tc-row'),function(b){
+    b.onclick=function(){ tcOpen(this.dataset.id); };
+  });
+  if($('tcPwBtn')) $('tcPwBtn').onclick=function(){ tc.pwOpen=true; tcRender(); $('tcPwOld').focus(); };
+  if($('tcPwNo')) $('tcPwNo').onclick=function(){ tc.pwOpen=false; tcRender(); };
+  if($('tcPwSave')) $('tcPwSave').onclick=tcChangePw;
+  Array.prototype.forEach.call(L.querySelectorAll('[data-al]'),function(b){
+    b.onclick=async function(){
+      this.disabled=true;
+      var id=this.dataset.al, d=await tcCall('allow',{sid:id});
+      if(!tc.tid) return;
+      if(d.ok){ tc.blocked=tc.blocked.filter(function(x){ return x.id!==id; }); toast('다시 받았습니다 — 학생이 코드를 다시 넣을 수 있습니다'); }
+      else toast(accMsg(d));
+      tcRender();
+    };
+  });
+  if($('tcCsv')) $('tcCsv').onclick=tcCsv;
+  if(!tc.sel) tcRenderDet();
+}
+/* 엑셀에서 바로 열리는 표 파일. 이름이 = 로 시작하면 엑셀이 수식으로 읽으므로 막는다. */
+function tcCsv(){
+  function cell(v){
+    v=String(v==null?'':v);
+    if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
+    return '"'+v.replace(/"/g,'""')+'"';
+  }
+  var rows=[['반','이름','아이디','공개','기록 수','할 일 수','자격증 수','마지막 기록일','학생 앱이 보낸 시각']];
+  tc.list.forEach(function(x){
+    rows.push([x.room,x.name,x.id,x.open?'공개':'미공개',x.open?x.entries:'',x.open?x.todos:'',x.open?x.certs:'',
+               x.open?x.last:'',x.open?fmtAt(x.sentAt):'']);
+  });
+  download('작업일지-학생현황-'+stamp()+'.csv',
+    '﻿'+rows.map(function(r){ return r.map(cell).join(','); }).join('\r\n'),'text/csv');
+}
+async function tcOpen(id,keep){
+  tc.sel=id; tc.detErr='';
+  if(!keep){ tc.detail=null; tc.tag=''; }
+  var wasDet=$('tch').classList.contains('det');
+  $('tch').classList.add('det');
+  /* 폰에서 뒤로 버튼을 누르면 앱이 닫히지 않고 목록으로 돌아가게 한다 */
+  if(!wasDet&&!tc.pushed){ try{ history.pushState({tc:'det'},''); tc.pushed=true; }catch(e){} }
+  Array.prototype.forEach.call($('tcList').querySelectorAll('.tc-row'),function(b){
+    b.classList.toggle('on',b.dataset.id===id);
+  });
+  tcRenderDet();
+  if(!keep){ $('tcDet').scrollTop=0; $('tch').querySelector('.tc-body').scrollTop=0; }
+  var s=tcStudent(id);
+  if(s&&!s.open) return;                         /* 공개 안 한 학생은 서버에 묻지도 않는다 */
+  var d=await tcCall('student',{sid:id});
+  if(!tc.tid||tc.sel!==id) return;               /* 그 사이 다른 학생을 눌렀으면 버린다 */
+  if(d.ok&&d.student){
+    var st=d.student;
+    tc.detail={ sentAt:cleanStr(st.sentAt,40), entries:cleanEntries(st.entries), todos:cleanTodos(st.todos),
+                certs:cleanNames(st.certs,60,100), goals:cleanGoals(st.certGoals) };
+  }else{ tc.detail=null; tc.detErr=accMsg(d); }
+  tcRenderDet();
+}
+function tcCloseDet(fromPop){
+  $('tch').classList.remove('det');
+  tc.sel=null; tc.detail=null; tc.detErr='';
+  if(tc.pushed&&!fromPop){ tc.pushed=false; try{ history.back(); }catch(e){} }
+  else tc.pushed=false;
+  tcRender();
+}
+window.addEventListener('popstate',function(){
+  if(!$('tch').hidden&&tc.pushed) tcCloseDet(true);
+});
+/* '기타'와 모르는 태그는 변수 색으로 그린다. 고정된 밝은 회색은 어두운 화면에서 흰 알약이 된다. */
+function tcTag(t){
+  if(t==='기타'||!TAGC[t]) return '<span class="tag" style="background:var(--g100);color:var(--g600)">'+esc(t)+'</span>';
+  return tagHtml(t);
+}
+function tcRenderDet(){
+  var D=$('tcDet');
+  if(!tc.sel){
+    D.innerHTML='<div class="card tc-empty"><div class="blank"><b>학생을 골라 주세요</b>'+
+      '<span>왼쪽 목록에서 학생을 누르면<br>그 학생의 활동 기록이 여기에 보입니다.</span></div></div>';
+    return;
+  }
+  var s=tcStudent(tc.sel)||{id:tc.sel,name:'',room:'',open:false};
+  var back='<button class="tc-back" id="tcBack">‹ 학생 목록</button>';
+  var head='<div class="card"><div class="tc-r1"><b style="font-size:19px">'+esc(s.name||'(이름 없음)')+'</b>'+
+    '<i>'+esc(s.id)+(s.room?' · '+esc(s.room):'')+'</i></div>';
+  var foot='<div class="card"><div id="tcRmBox"><button class="txtb" id="tcRm" style="width:100%">이 학생을 반에서 빼기</button></div></div>';
+  function bindCommon(){
+    $('tcBack').onclick=function(){ tcCloseDet(); };
+    $('tcRm').onclick=function(){
+      $('tcRmBox').innerHTML='<div style="background:var(--red-bg);border-radius:12px;padding:13px">'+
+        '<div style="font-size:13.5px;color:var(--red-ink);line-height:1.55;margin-bottom:10px">'+
+        '반에서 빼면 이 학생의 학교 연결과 공개가 꺼지고 목록에서 사라집니다. '+
+        '학생의 계정과 기록은 지워지지 않습니다. 뺀 학생은 <b>선생님이 다시 받아 주기 전에는</b> '+
+        '이 학교 코드로 다시 연결할 수 없습니다 (목록 아래 "반에서 뺀 학생"에서 다시 받을 수 있습니다).</div>'+
+        '<div class="frow"><button class="btn sm" id="tcRmYes" style="background:var(--red)">빼기</button>'+
+        '<button class="btn sub sm auto" id="tcRmNo">취소</button></div></div>';
+      $('tcRmNo').onclick=tcRenderDet;
+      $('tcRmYes').onclick=async function(){
+        this.disabled=true;
+        var id=tc.sel, d=await tcCall('remove',{sid:id});
+        if(!tc.tid) return;
+        if(d.ok){ var gone=tcStudent(id); tc.list=tc.list.filter(function(x){ return x.id!==id; });
+          if(gone&&!(tc.blocked||[]).some(function(x){ return x.id===id; })) (tc.blocked=tc.blocked||[]).push({id:id,name:gone.name});
+          toast('반에서 뺐습니다'); tcCloseDet(); }
+        else{ toast(accMsg(d)); tcRenderDet(); }
+      };
+    };
+  }
+  if(!s.open){
+    D.innerHTML=back+head+'</div><div class="card"><div class="blank" style="padding:26px 10px"><b>공개를 켜지 않은 학생입니다</b>'+
+      '<span>학생이 앱의 설정 → 선생님과 연결에서<br>직접 공개를 켜야 기록이 보입니다.</span></div></div>'+foot;
+    bindCommon(); return;
+  }
+  if(tc.detErr){
+    D.innerHTML=back+head+'</div><div class="warnbox"><b>기록을 불러오지 못했습니다.</b><br>'+esc(tc.detErr)+
+      '<div style="margin-top:10px"><button class="mini" id="tcRetry">다시 불러오기</button></div></div>'+foot;
+    bindCommon(); $('tcRetry').onclick=function(){ tcOpen(tc.sel); };
+    return;
+  }
+  if(!tc.detail){
+    D.innerHTML=back+head+'</div><div class="card"><p class="muted">기록을 불러오는 중…</p></div>';
+    $('tcBack').onclick=function(){ tcCloseDet(); };
+    return;
+  }
+  var es=tc.detail.entries.slice().sort(function(a,b){ return a.date<b.date?1:(a.date>b.date?-1:0); });
+  var w=0,m=0,last='';
+  es.forEach(function(o){ var n=daysAgo(o.date); if(n===null||n<0) return; if(!last||o.date>last) last=o.date; if(n<7) w++; if(n<30) m++; });
+  var gap=last?daysAgo(last):null;
+  head+='<div class="tc-r2">'+(tc.detail.sentAt?esc(fmtAt(tc.detail.sentAt))+'에 학생 앱이 보낸 내용':'')+'</div>'+
+    '<div class="tc-stats four" style="margin-top:14px">'+
+    tcStat(es.length,'보이는 기록')+tcStat(w,'최근 7일')+tcStat(m,'최근 30일')+
+    tcStat(last?esc(shortdy(last)):'-','마지막 기록'+(gap!==null?' ('+agoTxt(gap)+')':''),gap===null||gap>=7)+'</div></div>';
+
+  var wk=[0,0,0,0,0,0,0,0];
+  es.forEach(function(o){ var n=daysAgo(o.date); if(n!==null&&n>=0&&n<56) wk[7-Math.floor(n/7)]++; });
+  var mx=Math.max.apply(null,wk)||1;
+  var bars='<div class="card"><div class="st">최근 8주 <span class="cnt">주마다 쓴 기록 수</span></div><div class="tc-bars">'+
+    wk.map(function(v){ return '<div class="tc-barc"><em>'+v+'</em><u'+(v?'':' class="z"')+' style="height:'+Math.round(v/mx*48)+'px"></u></div>'; }).join('')+
+    '</div><div class="tc-barx">'+wk.map(function(v,i){ return '<span>'+(i===7?'이번 주':(7-i)+'주 전')+'</span>'; }).join('')+'</div></div>';
+
+  var certs=tc.detail.certs, goals=tc.detail.goals, todo=tc.detail.todos.filter(function(t){ return !t.done; });
+  var ch='<div class="card"><div class="st">자격증 · 할 일</div>'+
+    '<label class="lb" style="margin-top:0">취득 '+certs.length+'</label>'+
+    (certs.length?'<div class="chips">'+certs.map(function(c){ return '<span class="tc-badge b" style="font-size:13px;padding:6px 10px">'+esc(c)+'</span>'; }).join('')+'</div>'
+      :'<p class="muted">학생이 적은 취득 자격증이 없습니다.</p>')+
+    '<label class="lb">준비 중 '+goals.length+'</label>'+
+    (goals.length?goals.map(function(g){ return '<div class="ditem"><span>'+esc(g.n)+'</span><b>'+esc(g.st||'')+'</b></div>'; }).join('')
+      :'<p class="muted">학생이 적은 준비 중 자격증이 없습니다.</p>')+
+    '<label class="lb">남은 할 일 '+todo.length+'</label>'+
+    (todo.length?todo.slice(0,10).map(function(t){ return '<div class="ditem"><span>'+esc(t.text)+'</span><b>'+esc(shortdy(t.date))+'</b></div>'; }).join('')
+      :'<p class="muted">남은 할 일이 없습니다.</p>')+'</div>';
+
+  var mine=tc.fb.filter(function(f){ return f&&f.sid===s.id; }).slice(0,10);
+  var fbh='<div class="card"><div class="st">학생에게 남기는 말</div>'+
+    '<textarea class="f" id="tcFbTxt" rows="3" maxlength="1000" placeholder="예: 11월 24일 밀링 기록 좋습니다. 측정값도 같이 적어 보세요."></textarea>'+
+    '<div class="gerr" id="tcFbErr"></div>'+
+    '<div class="frow" style="margin-top:8px"><button class="btn sm" id="tcFbGo">보내기</button></div>'+
+    '<p class="muted" style="margin-top:8px">학생이 앱을 열면 홈 화면에 나타납니다.</p>'+
+    (mine.length?'<label class="lb">전에 남긴 말</label>'+mine.map(function(f){
+      return '<div class="dbox d1" style="margin-bottom:8px"><div class="dd" style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)">'+
+        esc(cleanStr(f.text,1000))+'</div><div class="muted" style="margin-top:6px;font-size:12.5px">'+esc(fmtAt(cleanStr(f.at,40)))+
+        ' · '+(f.read?'학생이 읽음':'아직 안 읽음')+'</div></div>';
+    }).join(''):'')+'</div>';
+
+  var cnt={};
+  es.forEach(function(o){ (o.tags.length?o.tags:['기타']).forEach(function(k){ cnt[k]=(cnt[k]||0)+1; }); });
+  var tagKeys=Object.keys(cnt).sort(function(a,b){ return cnt[b]-cnt[a]; });
+  if(tc.tag&&!cnt[tc.tag]) tc.tag='';
+  var shown=es.filter(function(o){ return !tc.tag||(o.tags.length?o.tags:['기타']).indexOf(tc.tag)>-1; });
+  var eh='<div class="card"><div class="st">활동 기록 <span class="cnt">'+shown.length+'건</span></div>';
+  if(!es.length){
+    eh+='<div class="blank" style="padding:26px 10px"><b>보이는 기록이 없습니다</b>'+
+      '<span>학생이 아직 기록을 쓰지 않았거나,<br>쓴 기록을 전부 숨김으로 표시했습니다.</span></div>';
+  }else{
+    eh+='<div class="chips" id="tcTagF" style="margin-bottom:14px"><button class="ch'+(tc.tag?'':' on')+'" data-t="">전체 '+es.length+'</button>'+
+      tagKeys.map(function(k){ return '<button class="ch'+(tc.tag===k?' on':'')+'" data-t="'+esc(k)+'">'+esc(k)+' '+cnt[k]+'</button>'; }).join('')+'</div>';
+    var mon='';
+    shown.forEach(function(o){
+      var mm=o.date.slice(0,7);
+      if(mm!==mon){ mon=mm; var p=mm.split('-'); eh+='<div class="tc-mon">'+(+p[0])+'년 '+(+p[1])+'월</div>'; }
+      eh+='<div class="tc-ent"><div class="hd"><span class="dt">'+esc(shortdy(o.date))+'</span>'+
+        (o.tags.length?o.tags:['기타']).map(tcTag).join('')+'</div><div class="tx">'+esc(o.text)+'</div></div>';
+    });
+  }
+  eh+='</div><p class="muted" style="padding:0 4px 8px">학생이 숨김으로 표시한 기록은 여기에 오지 않습니다. 몇 건을 숨겼는지도 알 수 없습니다.</p>';
+
+  D.innerHTML=back+head+bars+fbh+ch+eh+foot;
+  bindCommon();
+  if($('tcTagF')) Array.prototype.forEach.call($('tcTagF').querySelectorAll('.ch'),function(b){
+    b.onclick=function(){ tc.tag=this.dataset.t; tcRenderDet(); };
+  });
+  $('tcFbGo').onclick=async function(){
+    var t=$('tcFbTxt').value.trim();
+    if(!t){ $('tcFbErr').textContent='내용을 적어 주세요'; $('tcFbTxt').focus(); return; }
+    this.disabled=true; this.textContent='보내는 중…';
+    var sid=tc.sel, d=await tcCall('feedback',{ sid:sid, target:'', text:t });
+    if(!tc.tid) return;
+    if(d.ok){
+      tc.fb.unshift({ at:new Date().toISOString(), sid:sid, target:'', text:t, read:false });
+      toast('학생에게 남겼습니다'); tcRenderDet();
+    }else{ this.disabled=false; this.textContent='보내기'; $('tcFbErr').textContent=accMsg(d); }
+  };
+}
+
+/* --- 시작 화면과 연결 --- */
+$('toTeacher').onclick=function(){ openTeacherGate(); };
+$('bkT').onclick=function(){
+  try{ if(location.hash==='#teacher') history.replaceState(null,'',location.pathname+location.search); }catch(e){}
+  if(auth.user) hideGate(); else showGate('intro');
+};
+$('tcGo').onclick=tcGo;
+['tcId','tcPw','tcName','tcSchool'].forEach(function(k){
+  $(k).addEventListener('input',function(){ $('tcErr').textContent=''; });
+  $(k).addEventListener('keydown',function(e){ if(e.key==='Enter') $('tcGo').click(); });
+});
+$('tcExit').onclick=tcExit;
+$('tcReload').onclick=function(){ tcReload(false); };
+/* 주소 끝에 #teacher 를 붙이면 선생님 입구로 바로 간다 */
+window.addEventListener('hashchange',function(){
+  if(location.hash==='#teacher'&&$('tch').hidden) openTeacherGate();
+});
+
 (async function boot(){
   buildNav();
   await checkStore();
+  await askPersist();
+  await localPing();
+  await localRestoreAccounts();
   renderWarn();
   await auth.cleanup();
+  /* 같이 쓰는 컴퓨터에 남은 다른 사람의 기록을 화면이 뜨기 전에 지운다 */
+  try{ await accSweep(); }catch(e){}
   var ok=await auth.restore();
   if(ok) await enterApp(); else showGate('intro');
+  if(location.hash==='#teacher') openTeacherGate();
 })();
 </script>
 </body>
