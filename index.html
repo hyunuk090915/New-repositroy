@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data: https://cdn.jsdelivr.net; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <!-- 왜 이걸 넣었나
 
@@ -721,8 +721,12 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
   color:var(--blue);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .gsp{flex:1;min-height:20px}
 /* 구글이 그려 넣는 버튼도 옆 버튼들과 같은 폭이 되게 한다 */
-.gsihost{display:block;width:100%}
-.gsihost>div,.gsihost iframe{width:100%!important;max-width:100%}
+.gsihost{display:flex;justify-content:center;width:100%;min-height:44px}
+/* 구글이 정한 틀 크기는 건드리지 않는다. 폭을 강제로 맞추면 단추 끝이 잘린다.
+   구글 단추 대신 우리가 그린 단추와 안내 상자를 넣을 때는 세로로 쌓는다(.col). */
+.gsihost.col{flex-direction:column;justify-content:flex-start}
+/* 설명 글과 구글 단추가 붙어 보이던 것 */
+#suGoogleTop,#liGoogleTop{margin-top:18px}
 /* 시트 안에서 목록 중 하나를 고르는 줄 */
 .lrow{display:flex;align-items:center;justify-content:space-between;width:100%;
   padding:14px 15px;border-radius:var(--rs);background:var(--g100);
@@ -971,6 +975,36 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
   .tc-back{display:none}
   .tc-empty{display:block}
 }
+
+/* ============ 시작·로그인 화면 — 넓은 화면 ============
+   폰에서는 한 줄 기둥 그대로 두고, 폭이 900px 이상이면 왼쪽에 소개, 오른쪽에 입력 칸을 둔다.
+   앱 안쪽 화면은 이미 왼쪽 메뉴 + 넓은 본문으로 바뀌는데, 들어오기 전 화면만 폰 모양이었다. */
+.gside,.gpc{display:none}
+@media (min-width:900px){
+  .gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;
+    --gm:clamp(28px,5vw,88px)}
+  .gate[hidden]{display:none}
+  #wbarG{grid-column:1/-1;grid-row:1}
+  .gside{display:flex;justify-content:flex-end;grid-column:1;grid-row:2;background:var(--blue-bg2)}
+  .gs-in{position:sticky;top:0;align-self:flex-start;width:100%;max-width:580px;
+    height:100vh;max-height:100%;overflow:hidden;
+    display:flex;flex-direction:column;justify-content:center;padding:40px var(--gm)}
+  .gs-brand{display:flex;align-items:center;gap:12px;margin-bottom:34px}
+  .gs-brand .glogo{margin:0;width:46px;height:46px;border-radius:14px;font-size:19px}
+  .gs-brand b{font-size:19px;font-weight:700}
+  .gs-t{font-size:clamp(30px,3.1vw,42px);font-weight:700;line-height:1.3;letter-spacing:-.045em}
+  .gs-d{font-size:16.5px;color:var(--g600);line-height:1.7;margin-top:16px}
+  .gs-flow{background:var(--card);border-radius:16px;padding:16px 18px;margin-top:30px}
+  .gs-flow .gfl{font-size:15px;padding:7px 0}
+  .gs-flow .gfl i{flex:0 0 26px;height:26px;border-radius:8px;font-size:12px}
+  /* 폭 400px — 구글 단추가 가장 넓게 그려지는 폭과 같아서 입력 칸과 끝이 맞는다 */
+  .gpane{grid-column:2;grid-row:2;flex:none;align-self:center;width:auto;max-width:400px;
+    margin:0 var(--gm);padding:44px 0 56px}
+  .gsp{display:none}
+  #g-intro>.glogo,#g-intro>.gt,#g-intro>.gd,#g-intro>.gflow{display:none}
+  .gpc{display:block}
+}
+@media (min-width:900px) and (max-height:600px){ .gs-flow{display:none} }
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -978,8 +1012,25 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
 
 <div class="gate" id="gate" hidden>
   <div id="wbarG"></div>
+  <!-- 넓은 화면에서만 보이는 왼쪽 소개. 폰에서는 아래 시작 화면이 같은 내용을 보여 준다. -->
+  <div class="gside">
+    <div class="gs-in">
+      <div class="gs-brand"><span class="glogo">일</span><b>작업일지</b></div>
+      <div class="gs-t">오늘 한 일을 적으면<br>자소서가 됩니다</div>
+      <div class="gs-d">자격증과 실습으로 취업하는 학생을 위한<br>취업 준비 기록장이에요.</div>
+      <div class="gs-flow">
+        <div class="gfl"><i>1</i>캘린더에 오늘 한 일 기록</div>
+        <div class="gfl"><i>2</i>기록이 자소서의 근거가 됨</div>
+        <div class="gfl"><i>3</i>내 조건에 맞는 기업 추천</div>
+        <div class="gfl"><i>4</i>부족한 것 → 준비 계획</div>
+        <div class="gfl"><i>5</i>면접 예상질문까지 연습</div>
+      </div>
+    </div>
+  </div>
   <!-- 시작 -->
   <div class="gpane on" id="g-intro">
+    <div class="gpc"><div class="gt">시작하기</div>
+      <div class="gd">처음이면 아이디를 만들고, 이미 있으면 로그인하세요.</div></div>
     <div class="glogo">일</div>
     <div class="gt">오늘 한 일을 적으면<br>자소서가 됩니다</div>
     <div class="gd">자격증과 실습으로 취업하는 학생을 위한<br>취업 준비 기록장이에요.</div>
@@ -1030,8 +1081,7 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
       아예 받지 않습니다. 모으지 않은 정보는 새어 나갈 일도 없기 때문입니다.<br><br>
       <b>비밀번호는 그대로 저장하지 않습니다.</b> 계정마다 다른 무작위 값을 섞어 PBKDF2로 21만 번 돌려
       저장하므로, 저장된 값을 봐도 원래 비밀번호를 알 수 없습니다.<br><br>
-      <b>지금은 시연용입니다.</b> 입력한 정보는 서버로 보내지 않고 이 브라우저에만 저장됩니다.
-      실제 서비스에서는 서버에서 bcrypt·Argon2로 처리합니다.</div>
+      <span id="suWhere"></span></div>
     <div class="gsp"></div>
     <div class="gbtns"><button class="btn" id="doSignup">아이디 만들기</button></div>
   </div>
@@ -1070,8 +1120,8 @@ button.hero:active{transform:scale(.985);filter:brightness(.95)}
     <div class="gnote"><b>왜 구글 계정인가요.</b> 아이디와 비밀번호를 둘 다 잊으면 본인임을 증명할 방법이
       필요합니다. 전화번호를 받으면 그것까지 보관해야 하지만, 구글 계정은 구글이 본인 확인을 대신해 주기
       때문에 이 앱은 이메일 주소 하나만 알면 됩니다.<br><br>
-      <b>이 화면은 시연용입니다.</b> 실제로는 구글 로그인 창이 열리고 구글이 확인한 뒤 이메일만
-      앱에 전달합니다(OAuth 2.0). 그때도 앱은 구글 비밀번호를 볼 수 없습니다.</div>
+      <b>구글 단추를 누르면</b> 구글 로그인 창이 열리고, 구글이 본인 확인을 한 뒤 이메일 주소만
+      앱에 알려 줍니다(OAuth 2.0). 앱은 구글 비밀번호를 받지도, 볼 수도 없습니다.</div>
     <div class="gsp"></div>
     <div class="gbtns"><button class="txtb" id="fdBack" style="align-self:center">로그인으로 돌아가기 →</button></div>
   </div>
@@ -5149,7 +5199,7 @@ function showGate(p){
     $('g-'+k).classList.toggle('on',k===p);
   });
   ['suErr','liErr','fdErr','rsErr','tcErr'].forEach(function(k){ if($(k)) $(k).textContent=''; });
-  if(p==='signup'){ renderSuG(); drawRules('suPw','suPwRules'); checkIdLive(); renderGoogleTop('su'); }
+  if(p==='signup'){ renderSuG(); drawRules('suPw','suPwRules'); checkIdLive(); renderGoogleTop('su'); suWhere(); }
   if(p==='login'){ renderGoogleTop('li'); }
   if(p==='find'){ renderFdG(); $('fdOut').innerHTML=''; }
   if(p==='reset'){ drawRules('rsPw','rsRules'); }
@@ -5180,12 +5230,34 @@ $('fdBack').onclick=function(){ showGate('login'); listIds(); };
 $('toGuest').onclick=async function(){ await auth.guest(); await enterApp(); toast('둘러보기로 시작합니다'); };
 
 /* --- 회원가입 --- */
+/* 가입 화면에 적힌 구글 주소가 구글이 확인해 준 것인지 */
+function suGver(){
+  return !!(suGmail&&gToken&&String((parseJwt(gToken)||{}).email||'').toLowerCase()===suGmail.toLowerCase());
+}
+/* 가입 화면의 안내문 — 서버가 연결됐는지에 따라 사실대로 적는다 */
+function suWhere(){
+  if(!$('suWhere')) return;
+  $('suWhere').innerHTML=accOn()
+    ? '<b>다음 화면에서 동의하면 서버에도 계정을 만듭니다.</b> 그래야 다른 기기에서 같은 아이디로 '+
+      '로그인할 수 있습니다. 서버로 가는 것은 이름·아이디, 비밀번호를 이 기기에서 섞은 값, '+
+      '연결한 구글 주소뿐입니다. 동의하지 않으면 이 브라우저에만 저장됩니다.'
+    : '<b>지금은 서버가 연결되어 있지 않습니다.</b> 입력한 정보는 이 브라우저에만 저장되고, '+
+      '다른 기기에서는 이 아이디로 로그인할 수 없습니다.';
+}
 function renderSuG(){
-  $('suG').innerHTML = suGmail ? gLinkedBox(suGmail,'suGdel') : gConnectBtn('suGbtn');
-  if($('suGbtn')) $('suGbtn').onclick=function(){
-    googleSheet(function(v){ suGmail=v; renderSuG(); toast('구글 계정을 연결했습니다'); });
+  if(suGmail){
+    $('suG').innerHTML=gLinkedBox(suGmail,'suGdel',suGver());
+    $('suGdel').onclick=function(){ suGmail=''; renderSuG(); };
+    return;
+  }
+  /* 진짜 구글 단추. 구글이 본인 확인을 하고 주소를 알려 준다. 위쪽 단추와 같은 일을 한다. */
+  $('suG').innerHTML='<div id="suGsi" class="gsihost"></div>';
+  if(gisRender('suGsi','continue_with',onGoogleAuth)) return;
+  /* 구글이 확인해 줄 수 없는 상태(인터넷 없음·파일로 열기)에서만 주소를 손으로 적어 둔다 */
+  $('suG').innerHTML=gConnectBtn('suGbtn');
+  $('suGbtn').onclick=function(){
+    googleSheet(function(v){ suGmail=v; renderSuG(); toast('주소를 적어 두었습니다 (확인 안 됨)'); });
   };
-  if($('suGdel')) $('suGdel').onclick=function(){ suGmail=''; renderSuG(); };
 }
 $('suId').addEventListener('input',checkIdLive);
 $('suPw').addEventListener('input',function(){
@@ -6422,7 +6494,10 @@ function watchGis(which){
     if(gisAvail()){
       clearInterval(gWait); gWait=null;
       var pane=$('g-'+(which==='su'?'signup':'login'));
-      if(pane&&pane.classList.contains('on')) renderGoogleTop(which);
+      if(pane&&pane.classList.contains('on')){
+        if(which==='su'&&!suGmail) renderSuG();
+        renderGoogleTop(which);
+      }
       return;
     }
     if(tries>25){ clearInterval(gWait); gWait=null; }   /* 10초쯤 기다리다 포기 */
@@ -6437,6 +6512,7 @@ function renderGoogleTop(which){
   var ok=gisRender(host,which==='su'?'signup_with':'signin_with',onGoogleAuth);
   if(!ok){
     var w=GWHY[googleWhy()]||GWHY.noid;
+    $(host).classList.add('col');
     $(host).innerHTML=gConnectBtn('gFake'+which,'구글 계정으로 '+(which==='su'?'가입':'로그인'))+
       '<div class="warnbox" style="margin-top:11px"><b>'+w.t+'</b><br>'+w.d+'</div>';
     $('gFake'+which).onclick=function(){
@@ -6479,15 +6555,18 @@ async function onGoogleAuth(prof,token){
   if(token) gToken=token;
   suGmail=mail;
   showGate('signup');
-  $('suName').value=prof.name||mail.split('@')[0];
-  /* 이메일 앞부분으로 아이디를 제안한다. 영문·숫자가 부족하면 규칙에 안 맞으니 보충한다. */
-  var base=mail.split('@')[0].replace(/[^A-Za-z0-9_]/g,'');
-  if(!/^[A-Za-z]/.test(base)) base='w'+base;
-  while(base.length<5) base+=String(Math.floor(Math.random()*10));
-  base=base.slice(0,14);
-  var us=await auth.users(), cand=base, i=1;
-  while(us[cand]){ cand=base.slice(0,13)+i; i++; }
-  $('suId').value=cand;
+  /* 이미 적어 둔 이름·아이디는 그대로 둔다. 아래쪽 '구글 계정' 단추로 온 경우가 그렇다. */
+  if(!$('suName').value.trim()) $('suName').value=prof.name||mail.split('@')[0];
+  if(!$('suId').value.trim()){
+    /* 이메일 앞부분으로 아이디를 제안한다. 영문·숫자가 부족하면 규칙에 안 맞으니 보충한다. */
+    var base=mail.split('@')[0].replace(/[^A-Za-z0-9_]/g,'');
+    if(!/^[A-Za-z]/.test(base)) base='w'+base;
+    while(base.length<5) base+=String(Math.floor(Math.random()*10));
+    base=base.slice(0,14);
+    var us=await auth.users(), cand=base, i=1;
+    while(us[cand]){ cand=base.slice(0,13)+i; i++; }
+    $('suId').value=cand;
+  }
   renderSuG(); checkIdLive();
   $('suErr').textContent='';
   toast('구글 계정을 연결했습니다 — 이름과 아이디를 확인하고 비밀번호만 정하면 끝이에요');
